@@ -51,21 +51,46 @@
 
 ### 刷机（全新机器）
 
+**先解压** `fnos_from_32mb_e11p16.img.gz`（1.82 GB → 3.59 GB）：
+
+```sh
+gunzip fnos_from_32mb_e11p16.img.gz
+```
+
 RKDevTool，**每行都要勾「强制按地址写」**：
 
 | 地址 | 文件 |
 |---|---|
 | `0x00000000` | `images/fnos_gpt_0_33_p16.bin` |
 | `0x00000040` | `images/cx3566z_boot_0x40_to_32mb.bin` |
-| `0x00010000` | boot 镜像（见下方 Releases） |
+| `0x00010000` | `fnos_from_32mb_e11p16.img` |
 
 进 Loader：断电 → 按住「电源 + 音量+」→ 插 Type-C → 插 12V → 5 秒松手。
+
+> **`fnos_from_32mb_e11p16.img` = 原版 fnOS 基础镜像 + 我们的 p16 boot**。
+> 装完开机就是飞牛系统，DTB 里音频/音量键节点已经在了。
+> **不含任何用户数据**（主机名、WiFi 密码、账号都是首次开机时你自己设）。
+>
+> ⚠️ 装完是**旧分区布局**（p2 占满整盘，25G 是 btrfs slack）。
+> 想要存储空间给应用/Docker，按
+> [`docs/01-刷机与系统/存储空间与eMMC分区.md`](docs/01-刷机与系统/存储空间与eMMC分区.md) 缩分区。
+
+### 已经有 fnOS 的机器（只换 boot）
+
+只刷一个文件：
+
+| 地址 | 文件 |
+|---|---|
+| `0x00010000` | `boot_part_e11p16.img` |
+
+**只勾这一行**，其余不勾。然后装三个补丁包。
 
 ### boot 镜像（GitHub Releases）
 
 | 文件 | 用途 |
 |---|---|
-| `boot_part_e11p16.img` | ⭐ **日常用**，内屏+音频+按键的 DTB 全在里面 |
+| `fnos_from_32mb_e11p16.img.gz` | ⭐ **全新机器装系统**（原版 fnOS + p16 boot） |
+| `boot_part_e11p16.img` | 已有 fnOS 的机器换 boot（内屏+音频+按键 DTB） |
 | `boot_part_e11p15.img` | 只要内屏（无音频/按键 DTB 节点） |
 | `boot_part_e11p5.img` | 救砖底板（无面板节点，HDMI 一定正常） |
 
