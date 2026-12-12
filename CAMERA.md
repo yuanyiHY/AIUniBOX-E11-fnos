@@ -129,7 +129,7 @@ i2c-4:  (空)
 1. **漏了某路供电或使能** —— 原厂 DTB 里 sensor 的供电走的是 PMIC 的某路 LDO，
    飞牛 DTB 里没有 PMIC regulators 子节点，我给的是 `/regulator-vcc-3v3` 之类的固定 regulator。
    可能在 fnOS 上电时序里 sensor 根本没上电。
-   > **但如果有人在原厂安卓下确认过摄像头能出画面，这条就不成立**，说明是我漏了东西。
+   > **⚠️ 2026-12-12 更新：这条现在是最有可能的。** 见下面「关键线索」。
 
 2. **sensor 型号不对** —— DTB 里写的是 SC2336，但实际贴的可能是 GC2083 或别的。
    GC2083 在 mainline 和 BSP 里**都没有驱动**，如果贴的是它，I2C 地址可能是 `0x37` 而不是 `0x30`。
@@ -139,6 +139,43 @@ i2c-4:  (空)
    摄像头用 GPIO3_22/24/25 和 GPIO4_B4/B5。我核对过没有冲突，但没实际验证过。
 
 4. **模组本身没焊 / 排线虚焊** —— 拆机那台有可能，但未拆机那台也一样…
+   > **⚠️ 这条基本可以排除了** —— 下面那个项目在原厂安卓下拿到了画面。
+
+---
+
+## 🔑 关键线索：硬件是好的（2026-12-12 查到）
+
+有人在**原厂安卓**下把这个摄像头跑通了：
+
+**[yewenkai/aiunibox-e11-edge-camera](https://github.com/yewenkai/aiunibox-e11-edge-camera)**
+—— AIUniBOX-E11 边缘摄像头 + 云台控制 + Home Assistant 集成
+
+> Camera2 采集，当前以 640×480、目标 30fps 运行
+> 摄像头：Android Camera2 可访问的内置前置摄像头
+
+**这说明 sensor 硬件没问题，I2C 也能通。** 那我在 fnOS 上扫不到 `0x30`/`0x37`，
+几乎肯定是**飞牛 DTB 漏了某路供电、使能，或者 I2C2 的 pinctrl/时钟没配对**。
+
+### 从那个项目能借鉴的
+
+| 项 | 值 | 对我们的意义 |
+|---|---|---|
+| 摄像头 | Android Camera2 可访问的**内置前置摄像头** | 硬件 OK |
+| 云台 | **TMI8150B** 水平步进驱动，约 2986 步/圈 | 原厂 DTB 里可能也有这个节点，我们没加 |
+| 灯光 | `/sys/class/leds` 下有 RGB、红外、补光、工作指示灯 | **补光灯和红外灯可能是 sensor 供电的一部分** |
+| 设备标识 | `rk3566pro_w2356` / Android 11 | 和我们从 OTA 看到的一致 |
+| 型号 | 设备树 `model = "Rockchip RK3566pro W-2356 Board"` | 不是裸 RK3566 |
+
+### 下一步该查的
+
+1. **原厂 DTB 里 sensor 相关的 regulator / enable GPIO** —— 对比我们的合并版，看漏了什么
+2. **`/leds/camera`（补光灯）** —— 原厂有，我们没加。它可能和 sensor 的上电时序绑定
+3. **云台 TMI8150B** —— 原厂 DTB 里如果有，它的 pinctrl 可能和 I2C2 有交互
+4. **用原厂安卓实测** —— 刷回原厂固件，用 `i2cdetect` 确认 `0x30`/`0x37` 在安卓下能应答，
+   然后 diff 两边的 regulator 配置。这是最直接的定位方法。
+
+> 如果有人能提供**原厂 DTB 里 `/i2c@fe5b0000` 及其周边节点的完整定义**（含 regulator、
+> enable GPIO、pinctrl），我可以直接对比出差了什么。
 
 ---
 
@@ -146,8 +183,15 @@ i2c-4:  (空)
 
 ### 最有价值的一条
 
-**如果你有同型号机器，在原厂安卓下确认过自带摄像头能出画面**，
-请告诉我——那说明硬件是好的，我漏了某路供电或使能，还有救。
+**原厂安卓下摄像头是能用的**（[yewenkai/aiunibox-e11-edge-camera](https://github.com/yewenkai/aiunibox-e11-edge-camera)
+用 Camera2 拿到了画面）。所以硬件没问题，**我在 fnOS 上漏了东西**。
+
+如果你能帮忙：
+- 提供原厂 DTB 里 `/i2c@fe5b0000` 及周边节点的完整定义（regulator / enable GPIO / pinctrl）
+- 或者在原厂安卓下跑一次 `i2cdetect -y 2`，确认 `0x30` / `0x37` 应答
+- 或者知道 `/leds/camera`（补光灯）和云台 TMI8150B 是否参与 sensor 上电时序
+
+那就基本能定位了。
 
 ### 其他方向
 
