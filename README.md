@@ -430,6 +430,7 @@ regmap_read(priv->regmap, mc->reg, &v);
 ├── CAMERA.md                  ⭐ 摄像头问题求助（详细）
 ├── docs/
 │   ├── 00-总索引.md
+│   ├── NPU打通记录.md          ⭐ NPU 四层坑 + AI 引擎安装/验证/卸载全记录
 │   ├── 01-刷机与系统/          刷机过程 / 存储空间与 eMMC 分区 / 镜像迭代
 │   ├── 02-硬件与外设/          ⭐ 音频 WiFi 摄像头调查报告（最详细）
 │   ├── 03-内屏显示/            内屏点亮终局 / 补丁包方案
@@ -440,13 +441,55 @@ regmap_read(priv->regmap, mc->reg, &v);
 │   ├── dtb_merge_audio.py     加 ACM8623 + /sound
 │   ├── dtb_merge_keys.py      加 ADC 按键 + vref-supply
 │   ├── dtb_merge_nospdif.py   关 SPDIF（让出 gpio1-4）
+│   ├── dtb_merge_npu.py       加 NPU 节点 + 电源域 + OPP + 调压（17 项自检）
+│   ├── e11p15_s5_npu.dtb      打好 NPU 的成品 DTB（两台机器验证过）
 │   ├── audio-drv/             ACM8623 驱动源码
 │   ├── panel-drv/             内屏 + 背光驱动源码
 │   └── camera-drv/            摄像头驱动移植补丁（未成功）
 ├── patches/                   三个一键补丁包
 ├── images/                    GPT + 引导
-└── scripts/                   验证 / 缩分区 / 制作镜像
+└── scripts/
+    ├── ai-runtime/            AI 引擎验证 / 诊断 / 修复 / 清理 / 双机搬运
+    ├── diag_usb_disk.sh       USB 盘掉线 / emergency_ro 诊断
+    └── verify_after_update.sh 35 项检查，系统升级后跑一次
 ```
+
+---
+
+## NPU / AI 引擎
+
+**NPU 已经打通**：`[drm] Initialized rknpu 0.9.8 for fde40000.npu`，
+200/300/400/600 MHz 四档调频，实测 RKNN 真推理能拉满 600 MHz
+（face_det 640×640 约 400 ms/次）。**内屏、音频、音量键、背光都不受影响**，
+两台机器验证过。
+
+飞牛 DTB 缺四层东西，层层递进：NPU 设备节点 → `power-domain@6` →
+`interrupt-names` / OPP 的 leakage → 可调压的 `rknpu-supply`
+（`regulator-fixed` 没有 `set_voltage`，得换 pwm-regulator，
+还要剥掉 PWM2 的 pinctrl 免得抢音频的电源脚）。
+完整推导见 **[docs/NPU打通记录.md](docs/NPU打通记录.md)**。
+
+```sh
+py -3.13 firmware/dtb_merge_npu.py e11p15_s4_final.dtb e11p15_s5_npu.dtb
+# 刷进 /boot/dtb/rockchip/rk3566-box-demo.dtb 后重启
+```
+
+**AI 引擎请走官方应用商店安装。** 手动装我们完整跑通过（模型能加载、
+官方 `face_det.bin` 能起服务），但 **ai_manager 的硬件识别那一环并不会因此通过**——
+它甚至自己去下载了 NVIDIA 的运行时包，联动不生效。绕过 wizard 就绕过了
+依赖注册、服务注册这些钩子。
+
+运维脚本在 **[`scripts/ai-runtime/`](scripts/ai-runtime/)**：
+
+```sh
+sudo sh scripts/ai-runtime/verify_npu.sh        # NPU + 模型 + 真推理一体验证
+sudo sh scripts/ai-runtime/diag_ai_manager.sh   # ai_manager 不认设备时排查
+sudo sh scripts/ai-runtime/remove_ai_runtime.sh # 重装官方版之前清理
+```
+
+⚠️ **2 GB 内存 + `cma=256M` 的硬限制**：人脸识别三个模型（0.7 / 8.4 / 83 MB）够用，
+以文搜图的文本向量模型（340 MB）塞不进 CMA。而且 CMA 会随运行时间碎片化——
+实测一台跑 19 小时后 `CmaFree` 只剩 14 MB，原本能用的模型也加载不了。
 
 ---
 
@@ -467,6 +510,10 @@ FDT 序列化器、往返校验。**关键是校验必须严格**：
 
 | 项 | 状态 |
 |---|---|
+| **NPU** | ✅ 已打通（rknpu 0.9.8 + 四档调频 + 真推理验证） |
+| **AI 引擎联动** | ⚠️ 需官方商店安装后实测；手动装联动不生效（它会去下 NVIDIA 运行时） |
+| **以文搜图** | ⚠️ 文本向量模型 340 MB 超过 256M CMA，跑不了 |
+| **USB 外接盘** | ⚠️ 会欠压掉线导致卷 `emergency_ro`，运行时别装 USB 盘上 |
 | **自带摄像头** | ❌ 驱动全通但传感器不应答 → [CAMERA.md](CAMERA.md) |
 | 触摸 GT1X | ❓ 未验证，无驱动 |
 | PDM 麦克风 | ❌ 飞牛 DTB 没有 `pdm-mic-array` 节点 |

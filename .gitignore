@@ -34,3 +34,5 @@ Thumbs.db
 # 临时
 *.tmp
 *.swp
+
+.commitmsg.txt
