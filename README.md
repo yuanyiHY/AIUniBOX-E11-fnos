@@ -1,0 +1,322 @@
+# AIUniBOX-E11 刷飞牛 fnOS：全记录
+
+> 把中国联通 AIUniBOX-E11（RK3566 / 2GB / 32GB eMMC）刷成飞牛 fnOS，
+> 并把**内屏、WiFi、音频、实体音量键、eMMC 分区**全部打通的全过程。
+>
+> **摄像头还没解决，欢迎集思广益 → [CAMERA.md](CAMERA.md)**
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│  成果                                                       │
+├─────────────────────────────────────────────────────────────┤
+│  内屏 720×1280    ✅ 点亮并固化（开机自动，方向正确）        │
+│  WiFi RTL8822ES   ✅ 官方驱动移植到 6.18，开机自动连         │
+│  音频 ACM8623     ✅ 手写驱动（公开渠道没有），内置喇叭出声  │
+│  实体音量键        ✅ ADC 按键 → ALSA，±3dB/次，麦克风键静音 │
+│  eMMC 分区        ✅ 系统 10G + 18.7G 存储空间给应用/Docker  │
+│  自带摄像头        ❌ 驱动全通，传感器不应答 I2C —— 求救      │
+└─────────────────────────────────────────────────────────────┘
+```
+
+---
+
+## 这个仓库是什么
+
+不是教程，是**踩坑记录 + 可复现的产物**。每一条结论背后都有具体的失败原因和验证方法，
+所有脚本都带自检，失败会明确告诉你错在哪。
+
+如果你也有这台机器，或者正在做类似的事（RK3566 + 魔改 DTB + 飞牛/其他 NAS 系统），
+这里的坑应该能省你几天时间。
+
+---
+
+## 硬件
+
+| 项 | 值 |
+|---|---|
+| SoC | Rockchip RK3566（4×Cortex-A55） |
+| 内存 | 2GB LPDDR4 |
+| 存储 | 32GB eMMC（实际可用 29.88 GiB） |
+| 内屏 | 720×1280 MIPI DSI（竖屏） |
+| WiFi | Realtek RTL8822ES（SDIO `024C:A822`） |
+| 功放 | ACME ACM8623（2×14W，I2C3 `0x0c`，音频走 I2S1） |
+| 摄像头 | GC2083（主，`0x37`）+ SC2336（副，`0x30`），都在 I2C2 |
+| 触摸 | Goodix GT1X（I2C `0x14`）—— 未验证 |
+
+系统：飞牛 fnOS 1.2.1011，内核 `6.18.18.c1202-trim`（aarch64）。
+
+---
+
+## 快速上手
+
+### 刷机（全新机器）
+
+RKDevTool，**每行都要勾「强制按地址写」**：
+
+| 地址 | 文件 |
+|---|---|
+| `0x00000000` | `images/fnos_gpt_0_33_p16.bin` |
+| `0x00000040` | `images/cx3566z_boot_0x40_to_32mb.bin` |
+| `0x00010000` | boot 镜像（见下方 Releases） |
+
+进 Loader：断电 → 按住「电源 + 音量+」→ 插 Type-C → 插 12V → 5 秒松手。
+
+### boot 镜像（GitHub Releases）
+
+| 文件 | 用途 |
+|---|---|
+| `boot_part_e11p16.img` | ⭐ **日常用**，内屏+音频+按键的 DTB 全在里面 |
+| `boot_part_e11p15.img` | 只要内屏（无音频/按键 DTB 节点） |
+| `boot_part_e11p5.img` | 救砖底板（无面板节点，HDMI 一定正常） |
+
+### 补丁包（SSH 装，不用刷机）
+
+```sh
+tar xzf patches/e11-panel-patch.tar.gz && cd e11-panel-patch
+sudo ./install.sh --no-boot    # ⚠️ 必须 --no-boot，否则会覆盖 DTB
+sudo reboot
+
+tar xzf patches/e11-wifi-patch.tar.gz && cd e11-wifi-patch
+sudo ./install.sh              # 自动 depmod + blacklist 错误的驱动
+
+tar xzf patches/e11-audio-patch.tar.gz && cd e11-audio-patch
+sudo ./install.sh              # 驱动 + 音量键守护进程 + 加 audio/input 组
+sudo ./verify.sh               # 12 项检查
+```
+
+三个包**互不干扰**，都是纯 rootfs 叠加安装。
+
+> ⚠️ **音频补丁要在 DTB 生效之后装**（换完 DTB 先重启）。
+> 它的环境检查读的是**运行中的设备树** `/sys/firmware/devicetree/base`，
+> 不是磁盘上的 DTB。
+
+---
+
+## 六个大坑（每个都卡了很久）
+
+### 1. `rockchip,pins` 第四个值是 phandle，不是裸配置值
+
+改 DTB 加节点时照抄原厂的 pinctrl：
+
+```dts
+rockchip,pins = <1 4 4 0x126>;    /* 第四个 0x126 看起来像配置值 */
+```
+
+实际上它是 **phandle**，指向 `/pinctrl/pcfg-*` 节点。
+原厂的 `0x126`（`pcfg-pull-none-smt`）在飞牛的 DTB 里是 `0xbb`，
+`0x121`（`pcfg-pull-none`）是 `0xb6`。照抄 → 指向空节点 → I2C2 一 probe 就崩。
+
+**症状**：设备起不来，ping 不通。
+
+**修法**：按节点名自动重映射 phandle（`firmware/dtb_merge_keys.py` 里就是这么做的）。
+
+### 2. 改 DTB 时漏了「启用父总线」
+
+`dtb_merge_audio.py` 只加 `acm8623@0c` 子节点，**不启用 `/i2c@fe5c0000`（I2C3）**。
+而 p15 原版里 I2C3 是 `disabled`。结果生成一个「自检全过但装上没声」的 DTB。
+
+**症状**：`install.sh` 全部 ✓，但 `aplay -l` 没有声卡。
+
+**修法**：先跑 `dtb_enable_i2c.py /i2c@fe5c0000`，再跑合并脚本。
+**四步流程，漏一步就白干**：
+
+```sh
+py -3.13 firmware/dtb_enable_i2c.py  <p15.dtb>  s1.dtb  /i2c@fe5c0000
+py -3.13 firmware/dtb_merge_audio.py   s1.dtb  s2.dtb
+py -3.13 firmware/dtb_merge_keys.py    s2.dtb  s3.dtb
+py -3.13 firmware/dtb_merge_nospdif.py s3.dtb  s4.dtb
+```
+
+### 3. `gpio1-4` 被 SPDIF 抢引脚 —— 这是个竞态
+
+RK3566 的 `gpio1-4` 是复用脚，四个功能都能选：
+
+| func | 用途 |
+|---|---|
+| 1 | `i2s1m0-sclkrx` ← 我们要的（ACM8623 走 I2S1） |
+| 2 | `uart4m0-xfer` |
+| 3 | `pdmm0-clk1` |
+| 4 | `spdifm0-tx` ← 抢路的 |
+
+飞牛 DTB 里 `/spdif@fe460000` 和 `/i2s@fe410000` **都是 `status=okay`**，
+两个驱动 probe 时都申请这根脚，**先到先得**。I2S1 输了就是：
+
+```
+pin gpio1-4 already requested by fe460000.spdif; cannot claim for fe410000.i2s
+platform sound: deferred probe pending: asoc-simple-card: parse error
+```
+
+声卡退化成 `SPDIF`，喇叭不出声。
+
+**这是定时炸弹**——同一份 DTB，三次开机两次 I2S1 赢一次 SPDIF 赢。
+
+**修法**：`dtb_merge_nospdif.py` 把 `/spdif@fe460000` + `/spdif-sound` 都 `disabled`
+（这台机器声音走 I2S1 → ACM8623，SPDIF 硬件上没接东西）。
+
+### 4. SAR ADC 强依赖 `vref-supply`
+
+音量键是 ADC 按键（不是 GPIO），原厂 `/adc-keys` 节点飞牛 DTB 里根本没有。
+加了节点但没加 `vref-supply`：
+
+```
+rockchip-saradc fe720000.saradc: supply vref not found, using dummy regulator
+rockchip-saradc fe720000.saradc: probe with driver rockchip-saradc failed with error -22
+platform adc-keys: deferred probe pending: supplier fe720000.saradc not ready
+```
+
+驱动拿 dummy regulator，电压读成 0，直接 `-EINVAL`。
+
+**修法**：原厂指向 PMIC 的 `LDO_REG7`（1.8V），飞牛 DTB 没有 PMIC regulators 子节点，
+但有等价的 **`/regulator-vcca-1v8`**（phandle `0x1c`，1.8V）。
+指过去就通，实测 `in_voltage_scale = 1.7578125 µV/LSB`，
+1023 × 1.758 = 1.798V，**和原厂基准一致，按键阈值不用改**。
+
+### 5. btrfs slack ≠ 未分区空间
+
+fnOS 的存储空间是 **LVM + PostgreSQL `mount` 表一行 + 挂到 `/volN`**，
+它要的是**未分区空间**。
+
+装机时 p2 建了 28.46 GiB，但里面的 btrfs 只建了 3.19 GiB，
+剩下 25.26 GiB 是 **btrfs slack**——`btrfs filesystem resize max /` 一条命令就能拿回来，
+安全、立刻见效、零风险。
+
+**但那是错的方向**。做完之后整盘只剩 312 MiB 未分区，fnOS 界面里看不到可用空间，
+卷还是建不出来。正确做法是：
+
+```
+缩 btrfs 到 10G → 缩 p2 分区 → 重启 → fnOS 界面建卷
+```
+
+**另外**：`parted` 缩不动在用的分区（确认提示不吃管道，`-s` 和 `echo Yes` 都不行），
+要用 `sfdisk -d` 导出 → 改 `size=` → `sfdisk --no-reread --force` 写回。
+而且 sfdisk 输出是**空格对齐**的，sed 匹配不上，要用正则容忍空白。
+
+### 6. 声卡编号每次重启都可能变
+
+一台机器上 HDMI 声卡和我们的声卡抢 card 0：
+
+```
+重启前:  0 [HDMI]                 1 [rockchip,i2s1-sound]
+重启后:  0 [rockchip,i2s1-sound]  1 [HDMI]
+```
+
+守护进程里写死 `CARD = "0"` 会时灵时不灵。**必须按声卡名探测**：
+
+```python
+CARD_NAME = "rockchip,i2s1-sound"
+for line in open("/proc/asound/cards"):
+    if CARD_NAME in line:
+        return line.split("[", 1)[0].strip()
+```
+
+---
+
+## 音频驱动的四个坑（手写驱动时必读）
+
+ACM8623 **公开渠道没有任何现成驱动**（mainline / Rockchip BSP / AICSemi SDK 都没有），
+`firmware/audio-drv/acm8623.c` 是照 **ACM8625P Datasheet V1.0 第 13 章**手写的。
+
+**1. 芯片上电在「数字关机」** —— `0x04 STATE_CTRL` 的 `CTRL_STATE[1:0]`
+复位值是 `00` = Digital Off，I2S 数据进来了也不处理。写 `0x03` = Play 才有声音。
+**这是最关键的一步。**
+
+**2. I2S 主从配反** —— ACM8623 是纯接收端不产 BCLK/LRCK，必须 CPU（I2S1）当主。
+且 `bitclock-master` / `frame-master` **两个属性必须存在**，删了 `asoc-simple-card` probe 就失败。
+
+**3. 没挂 drvdata** —— `snd_soc_component_set_drvdata()` 没调用，ALSA 控件全报 I/O error。
+
+**4. `SOC_SINGLE_EXT_TLV` 的 `private_value` 不是寄存器号** ——
+它是**指向 `struct soc_mixer_control` 的指针**：
+
+```c
+struct soc_mixer_control *mc = (struct soc_mixer_control *)kcontrol->private_value;
+regmap_read(priv->regmap, mc->reg, &v);
+```
+
+拿错 → `amixer cget` 报 I/O error，但 `amixer scontrols` 能列出来（`snd_soc_info_volsw` 解得开）。
+**这个现象很有欺骗性。**
+
+---
+
+## 内屏点亮的四个根因
+
+1. panel probe 同步 `mipi_dsi_attach` → DRM 聚合 bind -22 → Oops + 卡启动
+   → 改 delayed_work 延迟 3 秒 attach
+2. `rockchip_pwm_apply()` 的 PCLK 时序 bug：写寄存器在开时钟之前，
+   复位态已 enabled → 时钟永不开、所有 PWM 写入静默丢失（debugfs 的 actual 是假象）
+3. GPIO0 的 IOMUX 在 **PMU_GRF（0xfdc20000）不在 GRF**，且 Rockchip GRF 是
+   **hiword 写掩码**，普通 writel 被硬件忽略 → 必须写 `(mask<<16)|data`
+4. 光有时钟+IOMUX+寄存器还不够，**必须 rebind pwm4** 让驱动重新 probe
+   （且要先 insmod 持有时钟，否则 unbind 会 WARNING）
+
+另外两处：USB-C `husb311@4e` 的 compatible 改回真实芯片消除 IRQ 风暴；
+`/boot/fnEnv.txt` 加 `fbcon=rotate:3` 修正旋转。
+
+---
+
+## 目录
+
+```
+├── CAMERA.md                  ⭐ 摄像头问题求助（详细）
+├── docs/
+│   ├── 00-总索引.md
+│   ├── 01-刷机与系统/          刷机过程 / 存储空间与 eMMC 分区 / 镜像迭代
+│   ├── 02-硬件与外设/          ⭐ 音频 WiFi 摄像头调查报告（最详细）
+│   ├── 03-内屏显示/            内屏点亮终局 / 补丁包方案
+│   └── archive/               过程记录（部分结论已被推翻，留作对照）
+├── firmware/
+│   ├── fdt_tool.py            DTB 解析/序列化/往返校验（自研，零依赖）
+│   ├── dtb_enable_i2c.py      启用 I2C 控制器
+│   ├── dtb_merge_audio.py     加 ACM8623 + /sound
+│   ├── dtb_merge_keys.py      加 ADC 按键 + vref-supply
+│   ├── dtb_merge_nospdif.py   关 SPDIF（让出 gpio1-4）
+│   ├── audio-drv/             ACM8623 驱动源码
+│   ├── panel-drv/             内屏 + 背光驱动源码
+│   └── camera-drv/            摄像头驱动移植补丁（未成功）
+├── patches/                   三个一键补丁包
+├── images/                    GPT + 引导
+└── scripts/                   验证 / 缩分区 / 制作镜像
+```
+
+---
+
+## 几个可能有用的自研工具
+
+**`firmware/fdt_tool.py`** —— 零依赖的 DTB 读写库。做过 phandle 映射、
+FDT 序列化器、往返校验。**关键是校验必须严格**：
+早期用 `dtb_tree.parse_tree` 遇到非法 token 会**静默跳过**，
+所以每次都显示「校验通过」，实际文件已损坏，据此连续做出错误结论。
+现在校验 token 序列完整性 + `FDT_END` + 节点数比对。
+
+**`scripts/verify_after_update.sh`** —— 35 项检查，按「被冲掉的概率」排序，
+跑完告诉你哪一项掉了、怎么修。系统升级或重刷后跑一次就行。
+
+---
+
+## 已知问题 / 没做的
+
+| 项 | 状态 |
+|---|---|
+| **自带摄像头** | ❌ 驱动全通但传感器不应答 → [CAMERA.md](CAMERA.md) |
+| 触摸 GT1X | ❓ 未验证，无驱动 |
+| PDM 麦克风 | ❌ 飞牛 DTB 没有 `pdm-mic-array` 节点 |
+| 飞牛在线更新 | ⚠️ 实测 1.2.1202 在这台机器上**起不来**，重刷 boot 更省事 |
+
+---
+
+## 免责声明
+
+- 这些镜像和补丁**只在这台 AIUniBOX-E11 上验证过**，别的 RK3566 设备别直接刷
+- 刷机有风险，会清空 eMMC，操作前自己判断
+- 内屏/WiFi/音频的改动都是**叠加**的，理论上不影响原厂功能，但没在原厂安卓上回归测试过
+
+## 致谢
+
+- 飞牛 fnOS 团队
+- Realtek 官方 88x2es 驱动（`Cohen0415/rtl8822cs-driver`）
+- Rockchip BSP 内核源码（摄像头驱动移植的基础）
+- ACME ACM8625P Datasheet
+
+## License
+
+MIT（驱动源码各自遵循原厂协议）

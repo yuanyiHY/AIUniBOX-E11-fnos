@@ -1,0 +1,36 @@
+MIT License
+
+Copyright (c) 2026 yuanyiHY
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+---
+
+## 第三方组件
+
+本仓库包含或引用了以下第三方代码，各自遵循原厂协议：
+
+- **Realtek 88x2es 驱动**（`Cohen0415/rtl8822cs-driver`）— GPL-2.0
+  未随仓库分发源码，补丁说明见 `docs/02-硬件与外设/`
+- **Rockchip BSP 内核源码**（`develop-6.12`）— GPL-2.0
+  摄像头驱动移植补丁见 `firmware/camera-drv/patch_camera.sh`，未分发原源码
+- **ACME ACM8625P Datasheet** — 仅参考寄存器定义，`firmware/audio-drv/acm8623.c`
+  是按数据手册独立编写的
+
+镜像文件（`images/`、`patches/` 内的二进制）由上述组件构建，遵循相应协议。

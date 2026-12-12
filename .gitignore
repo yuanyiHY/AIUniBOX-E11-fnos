@@ -1,0 +1,36 @@
+# 大文件（走 GitHub Releases，不进 git）
+*.img
+*.img.gz
+*.bin.bak
+
+# 编译产物
+*.ko
+*.o
+*.mod
+*.mod.c
+*.symvers
+*.order
+.*.cmd
+__pycache__/
+*.pyc
+
+# 内核源码树（第三方，不分发）
+rtl8822es-src/
+rtw88-src/
+rk-media-src/
+
+# 工作目录
+_logs/
+_frames/
+backup/
+*.log
+
+# 编辑器
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# 临时
+*.tmp
+*.swp
