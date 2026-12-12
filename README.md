@@ -49,6 +49,151 @@
 
 ## 快速上手
 
+### ⭐ 从零到可用：完整步骤
+
+全新机器从头到尾一共 8 步。**每步都给了预期结果**，对不上就别往下走。
+
+#### 第 1 步：下载
+
+从 [Releases](https://github.com/yuanyiHY/e11-fnos/releases/tag/v1.0) 下载：
+
+- `fnos_from_32mb_e11p16.img.gz`（1.82 GB）
+- `fnos_gpt_0_33_p16.bin`（17 KB）
+- 仓库里的 `images/cx3566z_boot_0x40_to_32mb.bin`（32 MB）
+
+```sh
+gunzip fnos_from_32mb_e11p16.img.gz     # → 3.59 GB
+```
+
+#### 第 2 步：刷机
+
+RKDevTool，**三行全勾**，每行勾「强制按地址写」：
+
+| 存储 | 地址 | 文件 |
+|---|---|---|
+| EMMC | `0x00000000` | `fnos_gpt_0_33_p16.bin` |
+| EMMC | `0x00000040` | `cx3566z_boot_0x40_to_32mb.bin` |
+| EMMC | `0x00010000` | `fnos_from_32mb_e11p16.img` |
+
+进 Loader：断电 → 按住「电源 + 音量+」→ 插 Type-C → 插 12V → 5 秒松手。
+
+**预期**：RKDevTool 三行都显示「下载成功」，断电重启。
+
+#### 第 3 步：首次开机
+
+浏览器打开 `http://<设备IP>:5666`，走飞牛初始化向导（设管理员账号、设备名）。
+
+**预期**：能看到飞牛桌面，SSH 能连上。
+
+> 这时候**屏幕还不亮**（面板驱动在 rootfs 里，第 5 步才装），用 HDMI 或网口操作。
+
+#### 第 4 步：开 SSH + 传补丁包
+
+飞牛界面 → 设置 → SSH → 启用。然后：
+
+```sh
+scp patches/*.tar.gz admin@<设备IP>:/tmp/
+ssh admin@<设备IP>
+```
+
+**预期**：`ls /tmp/*.tar.gz` 看到三个文件。
+
+#### 第 5 步：装内屏补丁
+
+```sh
+cd /tmp && tar xzf e11-panel-patch.tar.gz && cd e11-panel-patch
+sudo ./install.sh --no-boot    # ⚠️ 必须 --no-boot，否则会覆盖 DTB
+sudo reboot
+```
+
+**预期**（重启后）：
+
+```sh
+cat /sys/class/drm/card0-DSI-1/status      # connected
+cat /sys/class/graphics/fbcon/rotate       # 3
+dmesg | grep 'nobody cared'               # 无输出
+```
+
+屏幕亮了，方向正确。**这一步之后才有屏幕可用**。
+
+#### 第 6 步：装 WiFi 补丁
+
+```sh
+cd /tmp && tar xzf e11-wifi-patch.tar.gz && cd e11-wifi-patch
+sudo ./install.sh
+```
+
+**预期**：
+
+```sh
+lsmod | grep 88x2es                      # 有
+ip -br addr show wlan0                   # 有 wlan0
+sudo nmcli device wifi connect '<SSID>' password '<密码>' ifname wlan0
+```
+
+#### 第 7 步：装音频补丁
+
+```sh
+cd /tmp && tar xzf e11-audio-patch.tar.gz && cd e11-audio-patch
+sudo ./install.sh
+sudo ./verify.sh                          # 12 项检查
+```
+
+**预期**：
+
+```
+✓ rockchip,i2s1-sound = card N
+✓ Playback Volume Left/Right 可用  (128 = -40 dB)
+✓ 按键输入设备: /dev/input/eventN
+✓ e11-volkeys.service  active=active enabled=enabled
+通过 12 项，失败 0 项
+```
+
+⚠️ **如果提示「DTB 缺 /sound、/adc-keys」**，说明 DTB 没生效——
+回去确认第 2 步刷的是 `fnos_from_32mb_e11p16.img` 而不是 p15。
+
+试音：`aplay -D hw:<card号>,0 -f S16_LE -r 48000 -c 2 your.wav`
+
+#### 第 8 步（可选）：缩分区拿存储空间
+
+装完是**旧分区布局**——p2 占满整盘，25G 是 btrfs slack，
+fnOS 界面里看不到可用空间，**应用中心和 Docker 用不了**。
+
+想要存储空间就做这步（**唯一有风险的操作**，详见
+[`docs/01-刷机与系统/存储空间与eMMC分区.md`](docs/01-刷机与系统/存储空间与eMMC分区.md)）：
+
+```sh
+# 1. 缩 btrfs（在线，会自己校验用量够不够）
+sudo btrfs filesystem resize 10G /
+
+# 2. 缩分区（parted 缩不动在用的分区，要用 sfdisk）
+sudo sfdisk -d /dev/mmcblk0 > /tmp/gpt_orig.txt
+#    把 p2 的 size= 改成 21102592（= 10304 MiB）
+sudo sfdisk --no-reread --force /dev/mmcblk0 < /tmp/gpt_new.txt
+
+# 3. 重启（内核挂载时不重读分区表）
+sudo reboot
+```
+
+**预期**（重启后）：
+
+```sh
+parted -s /dev/mmcblk0 unit MiB print free
+#   2  428MiB → 10732MiB  10304MiB  btrfs
+#      10732MiB → 29880MiB  19148MiB  Free Space   ← 18.7 GiB
+```
+
+然后飞牛界面 → 设置 → 存储空间 → 创建 → 选系统盘 → **Basic** → 确认格式化。
+
+**预期**：
+
+```sh
+df -h /vol1                # 19G
+docker info | grep 'Root Dir'   # /vol1/docker
+```
+
+---
+
 ### 刷机（全新机器）
 
 **先解压** `fnos_from_32mb_e11p16.img.gz`（1.82 GB → 3.59 GB）：
