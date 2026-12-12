@@ -1,0 +1,20 @@
+NPU 打通：让飞牛 356x AI 引擎能用
+
+飞牛 DTB 缺四层东西，层层递进：
+
+1. 缺 /npu@fde40000 节点 —— rknpu.ko 加载了但没设备可绑
+2. power-controller 缺 power-domain@6 (PD_NPU) —— deferred probe 超时 -110
+3. 缺 interrupt-names="npu_irq"、OPP 表的 nvmem-cells(leakage)、rknpu-supply
+4. regulator-fixed 没有 set_voltage —— 设不了 0.9V 启动电压 (-22)
+
+最终用 pwm-regulator 顶替 PMIC 的 vdd_npu，范围 0.5~1.35V。
+
+PWM2 的引脚 gpio0_17 被 ACM8623 的 pwdn-gpios 占着，
+所以启用 PWM2 时剥掉它的 pinctrl，避免抢音频的电源控制脚。
+
+结果：driver=RKNPU，renderD128 出现，devfreq rknpu_ondemand
+200/300/400/600MHz，leakage 从 efuse 读到。
+
+副作用：NPU 抢了 card0，显示挪到 card1（屏幕正常工作）。
+
+详见 docs/NPU打通记录.md
