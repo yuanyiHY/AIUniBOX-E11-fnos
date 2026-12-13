@@ -1,237 +1,279 @@
-# 自带摄像头：驱动全通了，传感器不应答 —— 求救
+# 自带摄像头：已点亮 ✅（GC2083 / 2026-12-13）
 
-> 这是这台机器唯一没解决的问题。
-> **驱动、DTB、供电、链路全部就位，但 sensor 在 I2C 上完全不应答。**
-> 两台同型号机器表现一致，所以大概率不是软件问题，但我不确定卡在哪。
-> 欢迎任何方向的意见。
-
----
-
-## 一句话说清现状
-
-```
-sensor(SC2336/GC2083) → CSI2 D-PHY → MIPI-CSI2 → RKISP → V4L2
-    ✗ 不应答 I2C          ✓ probe 成功    ✓ probe 成功   ✓ probe 成功
-```
-
-**除 sensor 之外的每一环都通了。** 驱动编译 0 错误，DTB 节点齐全，
-`dmesg` 里能看到整条链路 probe 成功，但：
-
-```
-i2cdetect -y 2     →  0x30 / 0x37 都没有应答
-```
+> **结论先说：内置 GC2083 摄像头在 fnOS 6.18.18 上跑通了，实测 1920×1080 RAW10 采集、30 fps 稳定、画面正常。**
+>
+> 我之前的判断错了两次：以为走 `rkisp`（实际是 `rkcif`/VICAP），
+> 以为 sensor 不应答是硬件问题（实际是 I2C2 的时钟/GPIO 使能顺序）。
+> 下面保留整个过程，因为这个「错」本身对别人有用。
 
 ---
 
-## 硬件
+## 一句话说清现在的链路
 
-从原厂 DTB 提取（不是猜的）：
+```
+GC2083 sensor → CSI2 D-PHY → dw-mipi-csi2rx → rkcif (VICAP) → /dev/video0 → RGB24 → x264 → RTSP
+    ✓              ✓                ✓                ✓              ✓           ✓        ✓
+```
 
-| sensor | 型号 | 总线 / 地址 | 备注 |
+**全链路通，出画面。**
+
+---
+
+## 实测数据
+
+```
+[   10.839777] e11-gc2083 e11-camera-test: GC2083 ID 2083 verified
+[   11.119723] rockchip-cif fdfe0000.video-capture: registered rkcif-mipi0-id0 as /dev/video0
+[   11.120992] rockchip-cif fdfe0000.video-capture: registered rkcif-mipi0-id1 as /dev/video1
+[   11.129346] rockchip-cif fdfe0000.video-capture: registered rkcif-mipi0-id2 as /dev/video2
+[   11.131452] rockchip-cif fdfe0000.video-capture: registered rkcif-mipi0-id3 as /dev/video3
+```
+
+```
+媒体拓扑（media-ctl -p）：
+  dw-mipi-csi2rx fdfb0000.csi:1  →  rkcif-mipi0:0  →  rkcif-mipi0-id0 (/dev/video0)
+  格式：SRGGB10_1X10 / 1920x1080，field: none    [全部 ENABLED]
+
+采集：v4l2-ctl --stream-mmap=4 --stream-count=120  →  30.01 fps 稳定
+```
+
+**画面实测**：拉一帧 960×540 JPEG（48 KB），窗户/窗帘/空调/床铺色彩正常，
+Bayer 去马赛克干净，无偏色、无撕裂。
+
+---
+
+## 硬件真相（跟原厂 DTB 对完才明白）
+
+| sensor | 型号 | I2C 总线 / 地址 | ID 寄存器 |
 |---|---|---|---|
-| 主摄 | **GalaxyCore GC2083** | `i2c@fe5b0000` (I2C2) / `0x37` | mainline 和 Rockchip BSP **都没有**驱动 |
-| 副摄 | **SmartSens SC2336** | `i2c@fe5b0000` (I2C2) / `0x30` | BSP 有驱动，已移植 |
+| 主摄（内置） | **GalaxyCore GC2083** | `i2c@fe5b0000` (I2C2) M1 / **`0x37`** | `0x03f0`/`0x03f1` → `20`/`83` |
+| 副摄 | SmartSens SC2336 | I2C2 / `0x30` | `0x3107`/`0x3108` → `cb3a` |
 
-其他相关节点：
+**主摄是 GC2083，不是 SC2336。** 两颗的 ID 寄存器都能读，用 ID 判定型号不会错。
+
+关键硬件细节：
 
 ```
-/leds/camera                 补光灯
-/reserved-memory/isp         128 MB DMA 池
-/pinctrl/cam/cam-clkout0     sensor 像素时钟输出
-/pinctrl/i2c2/i2c2m1-xfer    I2C2 引脚组
+AVDD   → GPIO3_D1
+PWDN   → GPIO3_D0
+camclock → 24 MHz（GRF 0x64 写 0x1000）
 ```
-
-**物理链路**：`csi2-dphy1` → `rkisp-vir0`（**不是** rkcif）。
-原厂 DTB 里 `rkcif` 和 `mipi-csi2` 都是 disabled，实际走 rkisp V21 直连。
-这个发现让工作量减半。
 
 ---
 
-## 已经做到的
+## 我之前错在哪（两个都值得记）
 
-### 驱动：四个模块在 fnOS 6.18 上编译成功，0 错误
+### 错 1：以为是 `rkisp`，实际是 `rkcif`（VICAP）
 
-```
-video_rkisp.ko               13 MB
-phy_rockchip_csi2_dphy.ko
-phy_rockchip_csi2_dphy_hw.ko
-sc2336.ko
-```
+原厂 DTB 里 `rkisp` 和 `csi2-dphy1` 看起来像主线，我据此移植了整套 `video_rkisp.ko` +
+`phy_rockchip_csi2_dphy*.ko` + `sc2336.ko`——**全部 probe 成功，但拿不到画面**。
 
-从 Rockchip `develop-6.12` 移植，5 处改动（`firmware/camera-drv/patch_camera.sh`）：
+真相是走 **`rkcif`（VICAP，`fdfe0000.video-capture`）+ `dw-mipi-csi2rx`（`fdfb0000.csi`）**
+这条 newer 链路。而且它用的是 **Linux master 的 V4L2 新 API**
+（`drivers/media/platform/rockchip/rkcif` + `drivers/media/i2c/synopsys/dw-mipi-csi2rx.c`），
+不是 Rockchip BSP 那套旧的。
 
-1. `hw.c`: `vb2_cma_sg_memops` → `vb2_dma_sg_memops`
-   （fnOS 没有 rk-dma-heap；但驱动只调标准 `vb2_dma_sg_plane_desc()`，语义等价）
-2. `hw.c`: `devm_reset_control_array_get(dev,false,false)` → `(dev, RESET_CONTROL_EXCLUSIVE)`
-   （6.18 签名改用 enum flags）
-3. `dev.c`: `v4l2_async_notifier_clr_unready_dev()` 6.18 已删除 → 调试用 module_param 改 no-op
-4. `dev.c`: `MODULE_IMPORT_NS(X)` → `MODULE_IMPORT_NS("X")`（6.18 去掉 `__stringify`）
-5. `CONFIG_CPU_RK3568=1`
+### 错 2：以为 sensor 不应答 = 硬件问题
 
-### DTB：整条链路都加进去了
+`i2cdetect -y 2` 扫不到 `0x30`/`0x37`，两台机器（含未拆机那台）表现一致，
+我判断「大概率不是软件问题」并去发帖求助。
 
-```
-/csi2-dphy1                    + ports/port@0/endpoint@2, port@1/endpoint@1
-/i2c@fe5b0000/sc2336@30        + port/endpoint
-/pinctrl/cam/cam-clkout0
-/pinctrl/i2c2/i2c2m1-xfer
-/rkisp-vir0                    + port/endpoint@0
-/rkisp@fdff0000
-/phy@fe870000                  compatible → rockchip,rk3568-csi2-dphy-hw
-/i2c@fe5b0000                  disabled → okay
-```
+**实际是 I2C2 的引脚/时钟使能顺序问题。** 得先把 camclock 24 MHz 拉起来、
+把 GPIO 复用配对，I2C2 才能通到 sensor。顺序错了，sensor 就是不应答——
+看起来像硬件死，其实不是。
 
-### dmesg：probe 全部成功
-
-```
-[  x.xxx] i2c 2-0030: probed                      ← I2C2 适配器 + sc2336 驱动绑定
-[  x.xxx] rockchip-csi2-dphy-hw fe870000.phy: probed
-[  x.xxx] rockchip-csi2-dphy1: probed
-[  x.xxx] rkisp_hw fdff0000.rkisp: probed
-[  x.xxx] rkisp-vir0: probed
-```
-
-**没有 probe 失败的节点。** 驱动层面一切正常。
+> 教训：**「两台机器一样失败」不等于软件没问题**。同一个错误的 DTB 会复制出同样的失败。
 
 ---
 
-## 卡在哪：sensor 不应答 I2C
+## 实现方式
 
-### 试过的（全部无效）
+### 三层驱动（都在 `/usr/local/lib/e11-gc2083/`）
+
+```
+e11gc.ko           GC2083 sensor 驱动（自定义，参考 OpenIPC/OpenGenic 的 gc2083.c）
+dw-mipi-csi2rx.ko  MIPI CSI2 接收（Linux master 版本）
+rockchip-cif.ko    VICAP 控制器（Linux master 版本，注册 4 个 video 节点）
+```
+
+配套用户态：`develop`（Bayer→RGB24）、`media-ctl`、`v4l2-ctl`、
+`libv4l2.so.0` / `libv4lconvert.so.0`。
+
+### DTB 拆成三份，按需叠加
+
+仓库里 `firmware/camera-drv/` 的思路是**分阶段**，因为一次性全打开会撞引脚：
+
+| 阶段 | 文件 | 内容 | 为什么要分开 |
+|---|---|---|---|
+| base | `base.dtb` | 原 `rk3566-box-demo.dtb` | 基线，SHA256 可校验 |
+| bus | `bus.dtb` | I2C2 M1 @100 kHz + GPIO4_B5/B4 + GPIO4_A7 | **I2C2 会和别的功能抢引脚**，要先单独验证总线能用 |
+| vi | `test.dtb` / `vi.dtb` | CSI + VICAP + IOMMU + `e11-camera-test` 节点 | 视频链路，依赖 bus 阶段先通 |
+
+最终生效的是 `/boot/dtb/rockchip/rk3566-e11-io57.dtb`，
+`/boot/fnEnv.txt` 里 `fdtfile=rockchip/rk3566-e11-io57.dtb` 指过去。
+
+### 六个 systemd 服务
+
+```
+e11-gc2083.service     RAW10 采集管线（setup：装模块 + media-ctl 配拓扑）
+e11-io.service         扬声器顺序 + 云台 SPI 接口
+e11-rtsp.service       mediamtx，本机按需 RTSP（给 EasyNVR 用）
+e11-backlight.service  内屏背光（clk + iomux + pwm4 + rebind）
+e11-audio.service      ACM8623 音频
+e11-volkeys.service    物理音量键 → ALSA
+```
+
+全部 `active` + `enabled`，开机自动。
+
+### 采集与推流
+
+`e11-camera` 工具（`/usr/local/sbin/e11-camera`）：
+
+```sh
+sudo e11-camera setup    # 装模块 + 配 media-ctl 拓扑（服务已自动做）
+sudo e11-camera test     # 抓 120 帧测帧率
+sudo e11-camera jpg > frame.jpg   # 抓一帧
+```
+
+> ⚠️ `e11-camera jpg` 在 RTSP 服务运行时**会报 `Device or resource busy`**——
+> 这不是故障，mediamtx 正占着 `/dev/video0`。要看单帧就停掉 rtsp：
+> `sudo systemctl stop e11-rtsp`，抓完再起。
+
+推流链路（`runOnDemand`，有客户端才真正开拍）：
+
+```
+develop (Bayer→RGB24, 960x540@15) 
+  → ffmpeg libx264 ultrafast / zerolatency / crf22 / 2500k / g15 / bf0 
+  → mediamtx 127.0.0.1:8554/e11
+```
+
+**只监听 `127.0.0.1`**，设计给本机 EasyNVR 拉流，外部设备连不上（要外网得自己改 `local.yml`）。
+
+验证：
+
+```sh
+ffprobe -rtsp_transport tcp rtsp://127.0.0.1:8554/e11
+ffmpeg -rtsp_transport tcp -i rtsp://127.0.0.1:8554/e11 -frames:v 1 out.jpg
+```
+
+---
+
+## 额外收获：PDM 麦克风也通了
+
+之前记录「飞牛 DTB 没有 `pdm-mic-array` 节点」——现在补上了：
+
+```
+/proc/device-tree/pdm@fe440000
+声卡：card 1: E11PDM [E11PDM]  →  fe440000.pdm-dmic-hifi dmic-hifi-0
+      card 0: ACM8623（扬声器）
+      card 2: HDMI
+```
+
+实测录音正常，有真实环境声：
+
+```sh
+arecord -D hw:1,0 -f S16_LE -r 16000 -c 2 -d 2 test.wav
+# frames=32000  peak=23786  rms=1412.2
+```
+
+注意 **PDM 麦克风会占 `card1`**，脚本里别写死声卡编号（历史上 ACM8623 的编号也变过）。
+
+---
+
+## 驱动参数（可运行时调）
+
+```sh
+echo 1    | sudo tee /sys/module/e11gc/parameters/gain      # 增益 1/2/4/8
+echo 300  | sudo tee /sys/module/e11gc/parameters/exposure  # 曝光
+```
+
+服务启动后会自动设成 `gain=2 exposure=675`（`light.conf` drop-in）。
+
+---
+
+## 怎么还原 / 怎么复现
+
+### 还原（回到没有摄像头 DTB 的状态）
+
+```sh
+sudo sh /home/admin/e11-camera57/restore57.sh
+# 它会先 cmp/sha256 校验现场，再 disable e11-gc2083，把 fnEnv.txt 换回 bus 修改前的版本
+sudo reboot
+```
+
+备份文件：`/boot/fnEnv.txt.prebus57`（SHA256 `a7722942ac69...1fba22`）。
+`restore57.sh` 只换 boot 选择，**不动 DTB 文件本身**，所以随时可以再切回来。
+
+### 复现要点
+
+1. 先只做 **bus 阶段**，用 `i2cdetect -y 2` 确认 `0x37` 应答（这一步过不去别往下走）
+2. 再叠 **vi 阶段**（CSI + VICAP + IOMMU + `e11-camera-test` 节点）
+3. 驱动用 **Linux master** 的 `rkcif` + `dw-mipi-csi2rx`，不要用 BSP 那套
+4. `e11-camera setup` 里的模块加载顺序和 `media-ctl` 拓扑配置是关键
+
+---
+
+## 历史记录：我为什么一直点不亮（留作对照）
+
+以下是我当时的排查过程和结论，**结论是错的**，但过程能帮别人少走弯路。
+
+### 当时走的 rkisp 路线
+
+```
+sensor(SC2336) → CSI2 D-PHY → MIPI-CSI2 → RKISP → V4L2
+    ✗ 不应答 I2C     ✓ probe      ✓ probe    ✓ probe
+```
+
+移植了 `video_rkisp.ko`（13 MB）、`phy_rockchip_csi2_dphy.ko`、
+`phy_rockchip_csi2_dphy_hw.ko`、`sc2336.ko`，从 Rockchip `develop-6.12` 移植，
+改了 5 处 API 差异（`vb2_cma_sg_memops`→`vb2_dma_sg_memops`、
+`devm_reset_control_array_get` 签名、`v4l2_async_notifier_clr_unready_dev` 删除、
+`MODULE_IMPORT_NS` 字符串化、`CONFIG_CPU_RK3568`）。
+
+**全部 probe 成功，但 i2c-2 上什么都没有。**
+
+### 当时试过、都无效的
 
 | 尝试 | 结果 |
 |---|---|
 | `i2c2m0` / `i2c2m1` 两组引脚都试 | 都不应答 |
-| pwdn / avdd **四种电源极性**组合 | 都不应答 |
-| 手动拉起电源（`chk_sc2336_pwr.sh`） | 都不应答 |
+| pwdn / avdd 四种电源极性组合 | 都不应答 |
+| 手动拉起电源 | 都不应答 |
 | 排线重插 | 不应答 |
-| 换到另一台**未拆机**的同型号机器 | **表现完全一致** |
+| 换另一台**未拆机**的同型号 | 表现完全一致 → 我据此判断是硬件问题 ❌ |
 
-### I2C 总线全扫结果
+### 当时的 I2C 全扫
 
 ```
-i2c-0:  0x20  0x40  0x4e     ← PMIC (rk809) + husb311
+i2c-0:  0x20 0x40 0x4e   ← PMIC (rk809) + husb311
 i2c-1:  (空)
-i2c-2:  (空)                  ← 摄像头应该在这条上
-i2c-3:  0x0c                  ← ACM8623 功放
-i2c-4:  (空)
+i2c-2:  (空)             ← 摄像头在这条上（当时以为是死路）
+i2c-3:  0x0c             ← ACM8623
 ```
 
-**i2c-0 和 i2c-3 上设备都能正常应答**，说明 I2C 控制器本身工作正常。
+`i2c-0`/`i2c-3` 都能应答，说明控制器本身没问题——**这条推理是对的，
+但由此得出「所以是硬件」是错的。中间漏了「引脚复用和时钟没配对」这个可能。**
+
+### 当时的救命线索
+
+[yewenkai/aiunibox-e11-edge-camera](https://github.com/yewenkai/aiunibox-e11-edge-camera)
+在原厂安卓下用 Camera2 拿到了画面，证明硬件是好的。
+**这条线索是对的**，它把方向从「硬件坏了」拉回「软件漏了东西」。
 
 ---
 
-## 我的判断（可能错）
+## 相关文件
 
-两台机器（含一台**完全没拆过**、摄像头排线原封不动的）表现一模一样，
-所以我倾向于**不是软件问题**。几个怀疑方向：
+| 位置 | 内容 |
+|---|---|
+| `firmware/camera-drv/` | 早期 rkisp 路线（历史，未成功） |
+| `../ChatGPT/AIUniBOX-E11-fnos/camera57/` | **实际跑通的完整实现**（另一套，非本仓库） |
+| `/boot/dtb/rockchip/rk3566-e11-io57.dtb` | 生效的 DTB |
+| `/boot/fnEnv.txt.prebus57` | bus 修改前的 boot 选择备份 |
+| `/usr/local/lib/e11-gc2083/` | 驱动 + 用户态工具 |
+| `/usr/local/sbin/e11-camera` | 采集工具 |
 
-1. **漏了某路供电或使能** —— 原厂 DTB 里 sensor 的供电走的是 PMIC 的某路 LDO，
-   飞牛 DTB 里没有 PMIC regulators 子节点，我给的是 `/regulator-vcc-3v3` 之类的固定 regulator。
-   可能在 fnOS 上电时序里 sensor 根本没上电。
-   > **⚠️ 2026-12-12 更新：这条现在是最有可能的。** 见下面「关键线索」。
-
-2. **sensor 型号不对** —— DTB 里写的是 SC2336，但实际贴的可能是 GC2083 或别的。
-   GC2083 在 mainline 和 BSP 里**都没有驱动**，如果贴的是它，I2C 地址可能是 `0x37` 而不是 `0x30`。
-   但我两个地址都扫过，都不应答。
-
-3. **I2C2 的引脚被别的东西占了** —— 飞牛用 `gmac1m0`（GPIO3_2~15/20/21）做以太网，
-   摄像头用 GPIO3_22/24/25 和 GPIO4_B4/B5。我核对过没有冲突，但没实际验证过。
-
-4. **模组本身没焊 / 排线虚焊** —— 拆机那台有可能，但未拆机那台也一样…
-   > **⚠️ 这条基本可以排除了** —— 下面那个项目在原厂安卓下拿到了画面。
-
----
-
-## 🔑 关键线索：硬件是好的（2026-12-12 查到）
-
-有人在**原厂安卓**下把这个摄像头跑通了：
-
-**[yewenkai/aiunibox-e11-edge-camera](https://github.com/yewenkai/aiunibox-e11-edge-camera)**
-—— AIUniBOX-E11 边缘摄像头 + 云台控制 + Home Assistant 集成
-
-> Camera2 采集，当前以 640×480、目标 30fps 运行
-> 摄像头：Android Camera2 可访问的内置前置摄像头
-
-**这说明 sensor 硬件没问题，I2C 也能通。** 那我在 fnOS 上扫不到 `0x30`/`0x37`，
-几乎肯定是**飞牛 DTB 漏了某路供电、使能，或者 I2C2 的 pinctrl/时钟没配对**。
-
-### 从那个项目能借鉴的
-
-| 项 | 值 | 对我们的意义 |
-|---|---|---|
-| 摄像头 | Android Camera2 可访问的**内置前置摄像头** | 硬件 OK |
-| 云台 | **TMI8150B** 水平步进驱动，约 2986 步/圈 | 原厂 DTB 里可能也有这个节点，我们没加 |
-| 灯光 | `/sys/class/leds` 下有 RGB、红外、补光、工作指示灯 | **补光灯和红外灯可能是 sensor 供电的一部分** |
-| 设备标识 | `rk3566pro_w2356` / Android 11 | 和我们从 OTA 看到的一致 |
-| 型号 | 设备树 `model = "Rockchip RK3566pro W-2356 Board"` | 不是裸 RK3566 |
-
-### 下一步该查的
-
-1. **原厂 DTB 里 sensor 相关的 regulator / enable GPIO** —— 对比我们的合并版，看漏了什么
-2. **`/leds/camera`（补光灯）** —— 原厂有，我们没加。它可能和 sensor 的上电时序绑定
-3. **云台 TMI8150B** —— 原厂 DTB 里如果有，它的 pinctrl 可能和 I2C2 有交互
-4. **用原厂安卓实测** —— 刷回原厂固件，用 `i2cdetect` 确认 `0x30`/`0x37` 在安卓下能应答，
-   然后 diff 两边的 regulator 配置。这是最直接的定位方法。
-
-> 如果有人能提供**原厂 DTB 里 `/i2c@fe5b0000` 及其周边节点的完整定义**（含 regulator、
-> enable GPIO、pinctrl），我可以直接对比出差了什么。
-
----
-
-## 需要你帮忙的地方
-
-### 最有价值的一条
-
-**原厂安卓下摄像头是能用的**（[yewenkai/aiunibox-e11-edge-camera](https://github.com/yewenkai/aiunibox-e11-edge-camera)
-用 Camera2 拿到了画面）。所以硬件没问题，**我在 fnOS 上漏了东西**。
-
-如果你能帮忙：
-- 提供原厂 DTB 里 `/i2c@fe5b0000` 及周边节点的完整定义（regulator / enable GPIO / pinctrl）
-- 或者在原厂安卓下跑一次 `i2cdetect -y 2`，确认 `0x30` / `0x37` 应答
-- 或者知道 `/leds/camera`（补光灯）和云台 TMI8150B 是否参与 sensor 上电时序
-
-那就基本能定位了。
-
-### 其他方向
-
-- **熟悉 RK3566 CSI/ISP 的人**：能不能看出一份 DTB 少了什么？原厂 DTB 的摄像头部分我可以提供。
-- **熟悉 SC2336 / GC2083 的人**：这两颗的上电时序、I2C 地址、pwdn 极性有没有坑？
-- **有 RK3566 + 飞牛/其他 Debian 系 NAS 经验的人**：你们那边自带摄像头点亮了吗？怎么做的？
-
-### 我能提供的
-
-- 原厂 DTB（未改动的）
-- 合并了摄像头节点的 DTB
-- 四个编译好的 `.ko`
-- 完整的 dmesg / i2cdetect 输出
-- 排线、模组的照片（如果需要）
-
----
-
-## 复现步骤
-
-```sh
-# 1. 打补丁并编译驱动
-sh firmware/camera-drv/patch_camera.sh
-# 2. 合并摄像头 DTB（脚本未收录在仓库，因为最终判定硬件无解，
-#    需要的话我可以补上）
-# 3. 加载模块
-modprobe phy_rockchip_csi2_dphy_hw
-modprobe phy_rockchip_csi2_dphy
-modprobe video_rkisp
-modprobe sc2336
-# 4. 看 probe 结果
-dmesg | grep -iE 'rkisp|csi2|sc2336|i2c'
-# 5. 扫 I2C2
-i2cdetect -y 2
-```
-
----
-
-## 目前的替代方案
-
-**USB 摄像头**。`uvcvideo.ko` 飞牛内核里有，插上蓝色 USB-A 口就是 `/dev/video0`，
-飞牛 NVR / Motion / ffmpeg 都能直接用。二十块钱，零风险。
-
-我最终是这么解决的，但总觉得可惜——硬件明明在那儿。
+> 摄像头这套实现是另一次会话做出来的，工作目录在
+> `E:\Users\YUAN_YI\Documents\ChatGPT\AIUniBOX-E11-fnos\camera57\`
+> （`README.md` / `使用说明.md` / `restore57.sh` 都在那儿）。
+> 本仓库记录结论与验证数据，源码以那边为准。

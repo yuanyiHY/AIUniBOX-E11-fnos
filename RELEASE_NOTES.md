@@ -29,7 +29,7 @@ RKDevTool，**三行全勾**，每行勾「强制按地址写」：
 >
 > ⚠️ 装完是**旧分区布局**（p2 占满整盘，25G 是 btrfs slack）。
 > 想要存储空间给应用/Docker，按
-> [`docs/01-刷机与系统/存储空间与eMMC分区.md`](https://github.com/yuanyiHY/e11-fnos/blob/master/docs/01-%E5%88%B7%E6%9C%BA%E4%B8%8E%E7%B3%BB%E7%BB%9F/%E5%AD%98%E5%82%A8%E7%A9%BA%E9%97%B4%E4%B8%8EeMMC%E5%88%86%E5%8C%BA.md) 缩分区。
+> [`docs/01-刷机与系统/存储空间与eMMC分区.md`](https://github.com/yuanyiHY/AIUniBOX-E11-fnos/blob/master/docs/01-%E5%88%B7%E6%9C%BA%E4%B8%8E%E7%B3%BB%E7%BB%9F/%E5%AD%98%E5%82%A8%E7%A9%BA%E9%97%B4%E4%B8%8EeMMC%E5%88%86%E5%8C%BA.md) 缩分区。
 
 ## 场景 B：已有 fnOS，只换 boot
 
@@ -68,6 +68,7 @@ sudo ./install.sh && sudo ./verify.sh
 
 ---
 
-完整说明：https://github.com/yuanyiHY/e11-fnos
+完整说明：https://github.com/yuanyiHY/AIUniBOX-E11-fnos
 
-**自带摄像头还没解决，欢迎帮忙 → [CAMERA.md](https://github.com/yuanyiHY/e11-fnos/blob/master/CAMERA.md)**
+**摄像头已点亮（2026-12-13）：GC2083 → rkcif → RTSP，1080p RAW10 30fps。
+详见 [CAMERA.md](https://github.com/yuanyiHY/AIUniBOX-E11-fnos/blob/master/CAMERA.md)**
