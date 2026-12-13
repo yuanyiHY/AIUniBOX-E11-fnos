@@ -1,0 +1,16 @@
+#!/bin/bash
+set -eu
+umask 077
+mountpoint -q /vol1
+cd /vol1/1000/Photos
+mkdir -p E11
+cd E11
+f=$(date +E11_%Y%m%d_%H%M%S_%3N.jpg)
+t=$(mktemp .tmp.XXXXXX)
+trap 'rm -f "$t"' EXIT
+if ! /usr/local/sbin/e11-camera jpg >"$t" || ! test -s "$t"; then
+ timeout 15 ffmpeg -loglevel error -nostdin -rtsp_transport tcp -i rtsp://127.0.0.1:8554/e11 -frames:v 1 -q:v 2 -f mjpeg pipe:1 >"$t"
+fi
+test -s "$t"
+mv "$t" "$f"
+echo "Photo saved $f"

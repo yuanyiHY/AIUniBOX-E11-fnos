@@ -112,9 +112,36 @@ Makefile        # 驱动编译（内核头文件路径按需改）
 | `e11-io.service` | io 服务（`ConditionPathExists=/proc/device-tree/e11-microphones`） |
 | `e11-rtsp.service` | mediamtx RTSP 服务（`runOnDemand`，本机 EasyNVR 用） |
 | `mediamtx.yml` / `local.yml` | mediamtx 配置（`127.0.0.1:8554`，path `e11`） |
-| `restore57.sh` | **还原**：校验现场 → disable 服务 → 换回 `fnEnv.txt` → 重启 |
+| `restore57.sh` | **还原**：校验现场 → disable 服务 → 换回 `fnEnv.txt` → 重启。⚠️ **旧版，不适用于当前设备树** |
 | `capture.sh` / `tune.sh` / `stability.sh` | 抓图 / 调参 / 稳定性测试 |
 | `audio2.sh` | 音频相关（顺序调整） |
+
+### 云台 / 按键 / 拍照（2026-12-13 晚新增）
+
+这组把摄像头从“能看”做成了“能用”：网页云台、实体按键拍照、双击关机。
+完整验收记录见 [摄像头与外设适配总结](../../docs/02-硬件与外设/摄像头与外设适配总结-2026-12-13.md)。
+
+| 文件 | 说明 |
+|---|---|
+| `onvif57.py` | **ONVIF 适配程序**，监听 `127.0.0.1:18089/onvif/device_service`，把水平指令交给 `e11-pan` |
+| `pan57.c` | 云台电机程序（编译为 `/usr/local/sbin/e11-pan`），经 **SPI3** 驱动 TMI8150B |
+| `e11-onvif.service` | ONVIF 服务 |
+| `power57.py` | **电源键双击关机**，读 RK809 按键事件 → `systemctl poweroff` |
+| `e11-power.service` | 电源键服务 |
+| `e11-snap` | **接听键拍照**脚本，存到 `/vol1/1000/Photos/E11/`；设备忙时从视频流截 960×540 |
+| `e11-snap.service` | 拍照服务（按需启动，不常驻） |
+| `e11-volkeys.py` | 音量键 + 接听键分发（20:57 版，接听键从静音改为拍照） |
+| `e11-volkeys.service` | 音量 / 接听键服务 |
+| `keys-install.sh` / `backup-installed57.sh` | 按键安装脚本 / 已装内容备份脚本 |
+| `ptzcheck.py` / `onvif-test.py` / `pancheck.sh` / `mic-proof.py` | 云台 / ONVIF / 麦克风测试工具 |
+| `keys2.log` | 按键实测日志 |
+
+**云台几个坑**（验收时踩过的）：
+
+- `/etc/e11-pan-reverse` 用于校正画面方向，所以**网页方向与底层命令名是相反的**
+- 相对步数存 `/var/lib/e11-pan/offset`，范围 **−24 ~ +24**，**这个数不是角度**
+- **直接调命令行会绕过计数和软件限位**，调云台只能通过 ONVIF
+- 每次只走一小步，间隔 < 0.9 秒或电机忙时新动作会被忽略
 
 ### 辅助
 

@@ -117,18 +117,23 @@ rockchip-cif.ko    VICAP 控制器（Linux master 版本，注册 4 个 video �
 最终生效的是 `/boot/dtb/rockchip/rk3566-e11-io57.dtb`，
 `/boot/fnEnv.txt` 里 `fdtfile=rockchip/rk3566-e11-io57.dtb` 指过去。
 
-### 六个 systemd 服务
+### systemd 服务
 
 ```
 e11-gc2083.service     RAW10 采集管线（setup：装模块 + media-ctl 配拓扑）
+e11-rtsp.service       mediamtx，按需 RTSP（给 EasyNVR 用）
+e11-onvif.service      ONVIF 水平云台（127.0.0.1:18089 → e11-pan → SPI3 TMI8150B）
+e11-power.service      电源键双击关机（RK809 按键事件）
+e11-snap.service       接听键拍照（按需启动，不常驻）
 e11-io.service         扬声器顺序 + 云台 SPI 接口
-e11-rtsp.service       mediamtx，本机按需 RTSP（给 EasyNVR 用）
 e11-backlight.service  内屏背光（clk + iomux + pwm4 + rebind）
 e11-audio.service      ACM8623 音频
-e11-volkeys.service    物理音量键 → ALSA
+e11-volkeys.service    音量键 + 接听键分发
 ```
 
-全部 `active` + `enabled`，开机自动。
+前六项是摄像头与外设那一组（`e11-snap` 按需运行，空闲时不必 active），
+全部 `enabled`，开机自动。详细验收见
+[摄像头与外设适配总结](docs/02-硬件与外设/摄像头与外设适配总结-2026-12-13.md)。
 
 ### 采集与推流
 
@@ -205,6 +210,43 @@ arecord -D hw:1,0 -f S16_LE -r 16000 -c 2 -d 2 test.wav
 ```
 
 注意 **PDM 麦克风会占 `card1`**，脚本里别写死声卡编号（历史上 ACM8623 的编号也变过）。
+
+---
+
+## 云台与按键（2026-12-13 晚补上）
+
+摄像头能出画面之后，后来又把云台和实体按键接了起来（只在试验机上做，第二台未部署）。
+完整验收见 [摄像头与外设适配总结](docs/02-硬件与外设/摄像头与外设适配总结-2026-12-13.md)。
+
+### 水平云台（ONVIF / TMI8150B）
+
+```
+EasyNVR 网页 → ONVIF 127.0.0.1:18089 → onvif57.py → e11-pan → SPI3 → TMI8150B 电机
+```
+
+EasyNVR 里有两个入口共用同一只摄像头：
+
+- **「E11 水平云台 → E11」走 ONVIF** —— 能左右转
+- **「E11 内置摄像头」走 PULL** —— 只预览，点云台会提示协议不支持
+
+**三个容易踩的坑**：
+
+1. **网页方向与底层命令名相反** —— 因为 `/etc/e11-pan-reverse` 校正过
+2. **相对步数不是角度** —— 存在 `/var/lib/e11-pan/offset`，范围 −24 ~ +24，未校准机械端点
+3. **直接调命令行会绕过计数和软件限位** —— 只能通过 ONVIF 操作
+
+每次只走一小步，间隔 < 0.9 秒或电机忙时新动作会被忽略（防止堵转）。
+
+### 实体按键
+
+| 按键 | 行为 |
+|---|---|
+| 接听键 | 短按拍照 → `/vol1/1000/Photos/E11/`（不再切静音） |
+| 音量加减 | 扬声器音量（不变） |
+| 电源键单击 | 不动作 |
+| 电源键双击 | 3 秒内短按两次 → `systemctl poweroff` |
+
+拍照是 **1920×1080 直接抓拍**；采集设备忙时退而从视频流截 960×540。
 
 ---
 
@@ -296,6 +338,7 @@ i2c-3:  0x0c             ← ACM8623
 |---|---|
 | **`firmware/camera57/`** | ⭐ **实际跑通的完整实现**（驱动源码 + 三阶段 DTB + 构建/部署脚本 + services） |
 | **`firmware/camera57/reproduce/`** | ⭐ **第二台机器复现流程**（部署/验证/RTSP/调参 + 两台对比 + EasyNVR 接入） |
+| **[摄像头与外设适配总结](docs/02-硬件与外设/摄像头与外设适配总结-2026-12-13.md)** | ⭐⭐ **试验机的现场验收报告**（云台 / 按键 / EasyNVR / 备份恢复边界 / 待验证项） |
 | `firmware/camera-drv/` | 早期 rkisp 路线（历史，未成功） |
 | `/boot/dtb/rockchip/rk3566-e11-io57.dtb` | 生效的 DTB |
 | `/boot/fnEnv.txt.prebus57` | bus 修改前的 boot 选择备份 |
