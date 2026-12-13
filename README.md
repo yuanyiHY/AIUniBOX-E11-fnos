@@ -21,6 +21,7 @@
 │  水平云台          ✅ ONVIF + TMI8150B，EasyNVR 网页左右转        │
 │  实体按键扩展      ✅ 接听键拍照 / 电源键双击关机                  │
 │  控制面板（fpk）    ✅ fnOS 应用：音乐/摄像头/云台/录像/按键         │
+│  Type-C 主机模式   ✅ 接 U 盘/OTG，USB 2.0 480Mbps，实测 30MB/s    │
 └──────────────────────────────────────────────────────────────────┘
 ```
 
@@ -458,6 +459,7 @@ regmap_read(priv->regmap, mc->reg, &v);
 │       ├── e11gc.c/rkcif/dw-mipi-csi2rx + 三阶段 DTB + scripts
 │       └── reproduce/         第二台机复现流程 + EasyNVR 接入
 │   └── e11panel/              ⭐ E11 控制面板（fpk 应用源码 + 1.2.0 安装包）
+│   └── typec57/               ⭐ Type-C 主机模式（脚本 + 两份 DTB + 备份）
 ├── patches/                   三个一键补丁包
 ├── images/                    GPT + 引导
 └── scripts/

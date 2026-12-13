@@ -1,5 +1,17 @@
 # E11 Type-C 当 USB 网卡用（RNDIS）
 
+> ⚠️ **2026-12-13 起，试验机已改用 Type-C 主机模式，本文做法在该机上已失效**
+>
+> Type-C 的 `dr_mode` 从 `peripheral` 改成了 `host`，用来接 U 盘/OTG 外设。
+> 两种用法**互斥**，同一时间只能选一个：
+>
+> | 想要 | 做法 |
+> |---|---|
+> | Type-C 接 U 盘 / OTG 外设（当前） | `fdtfile=rockchip/rk3566-e11-usbc57.dtb`，见 [firmware/typec57/](../../firmware/typec57/) |
+> | Type-C 当 USB 网卡（本文） | 需要 `dr_mode=peripheral`，用 `restore-io57.sh` 退回旧配置 |
+>
+> 本文保留作为**旧配置下的参考**，步骤本身仍然有效，只是需要先把 Type-C 退回从模式。
+
 > 状态：**已跑通**，2026-12-05 00:12 验证
 > 用途：Type-C 口连电脑，变成一块 USB 网卡，用来 SSH / SMB / 打开飞牛 Web
 
