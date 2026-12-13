@@ -1,9 +1,16 @@
 #!/usr/bin/python3
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from xml.etree import ElementTree as ET
-import datetime,subprocess,threading,time,math
+import datetime,subprocess,threading,time,math,os
 from pathlib import Path
-base="http://127.0.0.1:18089/onvif/"
+# 监听与对外通告地址可配置；默认值与试验机完全一致（仅本地）
+# 要接局域网 EasyNVR 时：
+#   ONVIF_HOST=0.0.0.0 ONVIF_ADVERTISE=<本机IP>:18089 ONVIF_RTSP=rtsp://<本机IP>:8554/e11
+LISTEN_HOST=os.environ.get('ONVIF_HOST','127.0.0.1')
+LISTEN_PORT=int(os.environ.get('ONVIF_PORT','18089'))
+ADVERTISE=os.environ.get('ONVIF_ADVERTISE','%s:%d'%(LISTEN_HOST,LISTEN_PORT))
+RTSP_URL=os.environ.get('ONVIF_RTSP','rtsp://127.0.0.1:8554/e11')
+base='http://%s/onvif/'%ADVERTISE
 ns={'tds':'device','trt':'media','tptz':'ptz'}
 schema='http://www.onvif.org/ver10/'
 uri=lambda p: ('http://www.onvif.org/ver20/' if p=='tptz' else schema)+ns[p]+'/wsdl'
@@ -44,7 +51,7 @@ def reply(op,q):
  if op in ('GetProfiles','GetProfile'):
   tag=op[3:]
   return f'<trt:{tag} token="e11" fixed="true">{profile}</trt:{tag}>'
- if op=='GetStreamUri':return '<trt:MediaUri><tt:Uri>rtsp://127.0.0.1:8554/e11</tt:Uri><tt:InvalidAfterConnect>false</tt:InvalidAfterConnect><tt:InvalidAfterReboot>false</tt:InvalidAfterReboot><tt:Timeout>PT60S</tt:Timeout></trt:MediaUri>'
+ if op=='GetStreamUri':return f'<trt:MediaUri><tt:Uri>{RTSP_URL}</tt:Uri><tt:InvalidAfterConnect>false</tt:InvalidAfterConnect><tt:InvalidAfterReboot>false</tt:InvalidAfterReboot><tt:Timeout>PT60S</tt:Timeout></trt:MediaUri>'
  if op=='GetVideoSources':return '<trt:VideoSources token="sensor"><tt:Framerate>15</tt:Framerate><tt:Resolution><tt:Width>960</tt:Width><tt:Height>540</tt:Height></tt:Resolution></trt:VideoSources>'
  if op in ('GetNodes','GetNode'):
   tag='PTZ'+op[3:]
@@ -92,4 +99,4 @@ class Handler(BaseHTTPRequestHandler):
   self.send_header('Content-Length',str(len(b)))
   self.end_headers()
   self.wfile.write(b)
-if __name__=='__main__':ThreadingHTTPServer(('127.0.0.1',18089),Handler).serve_forever()
+if __name__=='__main__':ThreadingHTTPServer((LISTEN_HOST,LISTEN_PORT),Handler).serve_forever()
