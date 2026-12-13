@@ -447,7 +447,9 @@ regmap_read(priv->regmap, mc->reg, &v);
 │   ├── e11p15_s5_npu.dtb      打好 NPU 的成品 DTB（两台机器验证过）
 │   ├── audio-drv/             ACM8623 驱动源码
 │   ├── panel-drv/             内屏 + 背光驱动源码
-│   └── camera-drv/            摄像头驱动（早期 rkisp 路线，历史记录）
+│   ├── camera-drv/            早期 rkisp 路线（历史记录）
+│   └── camera57/              ⭐ 摄像头完整实现（GC2083
+e11gc/rkcif/dw-mipi-csi2rx + 三阶段 DTB + scripts）
 ├── patches/                   三个一键补丁包
 ├── images/                    GPT + 引导
 └── scripts/

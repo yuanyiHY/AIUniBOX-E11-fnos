@@ -1,9 +1,9 @@
-# 大文件（走 GitHub Releases，不进 git）
+# Large files (distributed via GitHub Releases, not git)
 *.img
 *.img.gz
 *.bin.bak
 
-# 编译产物
+# Build artifacts
 *.ko
 *.o
 *.mod
@@ -14,25 +14,34 @@
 __pycache__/
 *.pyc
 
-# 内核源码树（第三方，不分发）
+# Kernel source trees (third-party, not redistributed)
 rtl8822es-src/
 rtw88-src/
 rk-media-src/
 
-# 工作目录
+# Working dirs
 _logs/
 _frames/
 backup/
 *.log
 
-# 编辑器
+# Editors
 .vscode/
 .idea/
 .DS_Store
 Thumbs.db
 
-# 临时
+# Temp
 *.tmp
 *.swp
-
 .commitmsg*.txt
+
+# Camera implementation: binaries and whole-machine backups are excluded,
+# source lives in firmware/camera57/
+*.tgz
+*.tar.gz
+
+# Keep the real-world test logs of the camera implementation
+!firmware/camera57/final-test.log
+!firmware/camera57/stability.log
+!firmware/camera57/vi.log

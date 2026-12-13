@@ -266,14 +266,13 @@ i2c-3:  0x0c             ← ACM8623
 
 | 位置 | 内容 |
 |---|---|
+| **`firmware/camera57/`** | ⭐ **实际跑通的完整实现**（驱动源码 + 三阶段 DTB + 构建/部署脚本 + services） |
 | `firmware/camera-drv/` | 早期 rkisp 路线（历史，未成功） |
-| `../ChatGPT/AIUniBOX-E11-fnos/camera57/` | **实际跑通的完整实现**（另一套，非本仓库） |
 | `/boot/dtb/rockchip/rk3566-e11-io57.dtb` | 生效的 DTB |
 | `/boot/fnEnv.txt.prebus57` | bus 修改前的 boot 选择备份 |
 | `/usr/local/lib/e11-gc2083/` | 驱动 + 用户态工具 |
 | `/usr/local/sbin/e11-camera` | 采集工具 |
 
-> 摄像头这套实现是另一次会话做出来的，工作目录在
-> `E:\Users\YUAN_YI\Documents\ChatGPT\AIUniBOX-E11-fnos\camera57\`
-> （`README.md` / `使用说明.md` / `restore57.sh` 都在那儿）。
-> 本仓库记录结论与验证数据，源码以那边为准。
+> 摄像头这套实现是另一次会话做出来的。完整源码已整理进
+> **[`firmware/camera57/`](firmware/camera57/)**（含 `README.md` 文件索引与复现步骤），
+> 别人可以照着复现。
