@@ -147,12 +147,35 @@ sudo e11-camera jpg > frame.jpg   # 抓一帧
 推流链路（`runOnDemand`，有客户端才真正开拍）：
 
 ```
-develop (Bayer→RGB24, 960x540@15) 
-  → ffmpeg libx264 ultrafast / zerolatency / crf22 / 2500k / g15 / bf0 
-  → mediamtx 127.0.0.1:8554/e11
+GC2083 采集 1920×1080 RG10
+  → develop       输出 P6 1920 1080（真 1080P，含 AWB + Reinhard 曲线）
+  → ffmpeg        -s 960x540（在这里才缩成 540p）+ libx264
+                  ultrafast / zerolatency / crf22 / 2500k / g15 / bf0
+  → mediamtx      127.0.0.1:8554/e11
 ```
 
-**只监听 `127.0.0.1`**，设计给本机 EasyNVR 拉流，外部设备连不上（要外网得自己改 `local.yml`）。
+**注意：`develop` 输出的是 1920×1080，缩到 960×540 是 ffmpeg 干的**，不是 develop。
+采集和色彩处理全程 1080P。
+
+为什么推 540p：`develop` 单帧实测 **0.10~0.11 秒**（单线程，4 核里跑一个），
+也就是**上限只有 ~10fps**，推 15fps 本身就在丢帧；1080p 的 x264 在 RK3566 上更吃力。
+
+**白平衡（无需配置，全自动）**：在 `live.c`（实际部署的那个 develop）里，
+灰世界 AWB + 中值/过曝率统计，每帧重算 R/B 增益（上限 3 倍），
+色调曲线是 Reinhard `263*sqrt(v/(1+v))`（不是纯 sqrt，高光压得住）。
+黑电平减 65。
+
+实时值直接在 stderr 看得到（可视化调试很方便）：
+
+```
+median=401 clipped=4.02% R=1.43 B=2.04
+         ↑ 画面中值      ↑ 过曝比例  ↑ AWB 增益
+```
+
+`median` 近于 65 就是画面全黑（镜头被挡或对着暗处），
+`clipped` 高就是曝光过了。调 `gain`/`exposure` 后看这两个数就能判断。
+
+**只监听 `127.0.0.1`**，设计给本机 EasyNVR 拉流，外部设备连不上（要局域网访问得改 `local.yml` 的 `rtspAddress`）。
 
 验证：
 

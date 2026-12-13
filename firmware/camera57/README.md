@@ -17,10 +17,15 @@
 GC2083 (I2C2 M1 / 0x37, AVDD=GPIO3_D1, PWDN=GPIO3_D0, camclock 24MHz)
    → CSI2 D-PHY → dw-mipi-csi2rx (fdfb0000.csi)
    → rkcif / VICAP (fdfe0000.video-capture)  → /dev/video0 (rkcif-mipi0-id0)
-   → develop (SRGGB10 → RGB24) → x264 → mediamtx RTSP
+   → develop   输出 P6 1920 1080（真 1080P，含 AWB）
+   → ffmpeg    -s 960x540（在这里才缩）+ libx264
+   → mediamtx RTSP 960×540@15
 ```
 
 格式 `SRGGB10_1X10` / 1920×1080，采集实测 **30.01 fps**。
+
+> ⚠️ **`develop` 输出的是 1920×1080，不是 960×540**。
+> 缩到 540p 是 ffmpeg 干的。采集和色彩处理全程 1080P。
 
 ---
 
@@ -54,7 +59,9 @@ GC2083 (I2C2 M1 / 0x37, AVDD=GPIO3_D1, PWDN=GPIO3_D0, camclock 24MHz)
 | `vipower.c` | 摄像头供电（AVDD/PWDN GPIO）驱动 |
 | `sc2336.c` | 副摄 SC2336 驱动参考（**未点亮**，主摄是 GC2083） |
 | `regs.h` / `grab.h` | 寄存器定义 / 采集结构 |
-| `develop.c` / `develop1080.c` | Bayer → RGB24 转换工具 |
+| `live.c` | ⭐ **实际部署的就是这份**（编译后叫 `develop`）。输出 1920×1080，灰世界 AWB + 中值/过曝统计，Reinhard 色调曲线 |
+| `develop.c` | 早期版：输出 **960×540**（2×2 采样），纯 sqrt 曲线，stderr 打 `white=...`。**未部署** |
+| `develop1080.c` | 中间版：输出 1920×1080，**梯度自适应去马赛克**（比 live.c 精细）+ LUT 加速。**未部署** |
 | `i2s-ref.c` / `pinref.c` | 音频 / 引脚参考（体积大，属参考资料） |
 
 ### 逐步定位用的探测工具
