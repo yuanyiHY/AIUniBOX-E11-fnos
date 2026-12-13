@@ -443,6 +443,7 @@ regmap_read(priv->regmap, mc->reg, &v);
 │   │   └── 摄像头与外设适配总结-2026-12-13.md  ⭐⭐ 云台/按键/EasyNVR 验收
 │   ├── 03-内屏显示/            内屏点亮终局 / 补丁包方案
 │   ├── 04-应用与面板/          ⭐ E11 控制面板（fpk 应用）使用与更新说明
+│   ├── 05-排障记录/            ⭐⭐ 系统假死/掉线排查（btrfs 坏文件 → 死循环）
 │   └── archive/               过程记录（部分结论已被推翻，留作对照）
 ├── firmware/
 │   ├── fdt_tool.py            DTB 解析/序列化/往返校验（自研，零依赖）
@@ -460,6 +461,7 @@ regmap_read(priv->regmap, mc->reg, &v);
 │       └── reproduce/         第二台机复现流程 + EasyNVR 接入
 │   └── e11panel/              ⭐ E11 控制面板（fpk 应用源码 + 1.2.0 安装包）
 │   └── typec57/               ⭐ Type-C 主机模式（脚本 + 两份 DTB + 备份）
+│   └── troubleshoot/          ⭐ 系统假死排查脚本（诊断 / 定位坏文件 / 修复 / 验证）
 ├── patches/                   三个一键补丁包
 ├── images/                    GPT + 引导
 └── scripts/
