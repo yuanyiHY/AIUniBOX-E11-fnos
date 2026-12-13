@@ -449,7 +449,8 @@ regmap_read(priv->regmap, mc->reg, &v);
 │   ├── panel-drv/             内屏 + 背光驱动源码
 │   ├── camera-drv/            早期 rkisp 路线（历史记录）
 │   └── camera57/              ⭐ 摄像头完整实现（GC2083
-e11gc/rkcif/dw-mipi-csi2rx + 三阶段 DTB + scripts）
+│       ├── e11gc.c/rkcif/dw-mipi-csi2rx + 三阶段 DTB + scripts
+│       └── reproduce/         第二台机复现流程 + EasyNVR 接入
 ├── patches/                   三个一键补丁包
 ├── images/                    GPT + 引导
 └── scripts/

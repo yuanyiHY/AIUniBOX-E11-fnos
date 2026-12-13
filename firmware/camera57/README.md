@@ -172,6 +172,28 @@ sudo systemctl enable --now e11-rtsp.service
 ffprobe -rtsp_transport tcp rtsp://127.0.0.1:8554/e11
 ```
 
+> ⚠️ 要让**其它机器**（如 EasyNVR）拉流，得把 `local.yml` 的
+> `rtspAddress: 127.0.0.1:8554` 改成 `:8554`（否则只听本机）。
+> 拉流地址：`rtsp://<设备IP>:8554/e11`，H.264 / 960×540 / 15fps / 仅 TCP。
+
+---
+
+## 在第二台机器复现（2026-12-13 实测通过）
+
+完整流程、两台机器对比数据、EasyNVR 接入和踩坑记录都在
+**[`reproduce/`](reproduce/)**：
+
+```sh
+sudo sh reproduce/01-deploy.sh          # 部署（不重启）
+sudo reboot                             # 让 DTB 生效
+sudo sh reproduce/02-verify.sh          # 验证
+sudo sh reproduce/03-enable-rtsp.sh     # 接 EasyNVR 才需要
+sudo sh reproduce/04-tune-gain-exposure.sh
+```
+
+第二台机实测：30.01 fps、RTSP 960×540 15fps、跨机拉流成功，
+**NPU / 内屏 / 背光 / 音频 / 音量键全部未受影响**。
+
 ---
 
 ## 注意

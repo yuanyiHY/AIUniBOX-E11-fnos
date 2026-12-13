@@ -35,7 +35,12 @@ GC2083 sensor → CSI2 D-PHY → dw-mipi-csi2rx → rkcif (VICAP) → /dev/video
   格式：SRGGB10_1X10 / 1920x1080，field: none    [全部 ENABLED]
 
 采集：v4l2-ctl --stream-mmap=4 --stream-count=120  →  30.01 fps 稳定
+RTSP：h264 960×540 15fps，rtsp://<IP>:8554/e11（仅 TCP）
 ```
+
+**两台机器都验证过**（原有 NPU / 内屏 / 背光 / 音频 / 音量键均未受影响）。
+第二台的完整复现流程、两台对比数据、EasyNVR 接入见
+[`firmware/camera57/reproduce/`](firmware/camera57/reproduce/)。
 
 **画面实测**：拉一帧 960×540 JPEG（48 KB），窗户/窗帘/空调/床铺色彩正常，
 Bayer 去马赛克干净，无偏色、无撕裂。
@@ -267,6 +272,7 @@ i2c-3:  0x0c             ← ACM8623
 | 位置 | 内容 |
 |---|---|
 | **`firmware/camera57/`** | ⭐ **实际跑通的完整实现**（驱动源码 + 三阶段 DTB + 构建/部署脚本 + services） |
+| **`firmware/camera57/reproduce/`** | ⭐ **第二台机器复现流程**（部署/验证/RTSP/调参 + 两台对比 + EasyNVR 接入） |
 | `firmware/camera-drv/` | 早期 rkisp 路线（历史，未成功） |
 | `/boot/dtb/rockchip/rk3566-e11-io57.dtb` | 生效的 DTB |
 | `/boot/fnEnv.txt.prebus57` | bus 修改前的 boot 选择备份 |
