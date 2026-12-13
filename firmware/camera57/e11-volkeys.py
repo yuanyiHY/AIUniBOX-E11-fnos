@@ -139,7 +139,7 @@ def main():
 
     muted = False
     saved = cur
-    log("就绪：音量+ / 音量- 每次 %d dB，麦克风键切换静音" % (VOL_STEP * 0.5))
+    log("就绪：音量+ / 音量- 每次 %d dB，麦克风键（接听键）拍照" % (VOL_STEP * 0.5))
 
     buf = b""
     while True:
@@ -200,7 +200,7 @@ def main():
                     log("音量 - -> %d (%.1f dB)" % (cur, db_of(cur)))
 
             elif code == KEY_MICMUTE and value == 1:
-                log("?????")
+                log("拍照")
                 subprocess.run(["systemctl","--no-block","start","e11-snap.service"],check=False)
 
 
