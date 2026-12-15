@@ -7,7 +7,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 FILES = [
-    'README.md', 'INDEX.md', 'AGENTS.md', 'docs/STATUS.md', 'docs/BASELINE.md', 'docs/STUDIO.md', 'docs/DEPLOY.md',
+    'README.md', 'INDEX.md', 'AGENTS.md', 'THIRD-PARTY-NOTICES.md', 'docs/STATUS.md', 'docs/BASELINE.md', 'docs/STUDIO.md', 'docs/DEPLOY.md',
     'docs/VOICE.md', 'docs/ROADMAP.md', 'docs/preview/Studio-setup.png', 'docs/preview/Studio-ready.png',
     'tools/export_public.py', '.gitattributes', '.gitignore',
     'E11-fnOS-USB3.0硬盘兼容与自动重启复现指南.md',
