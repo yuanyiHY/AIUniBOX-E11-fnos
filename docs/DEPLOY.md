@@ -4,10 +4,14 @@
 
 ## 我该选哪个包？
 
+**从这里下载：** [Releases v2.1.0](https://github.com/yuanyiHY/AIUniBOX-E11-fnos/releases/tag/v2.1.0) → `E11-Studio-2.1.0-online-arm.fpk`（189,856 B，SHA-256 `96675a17c03eb766a375544a00da393dfe3876a7845c8ac6ef585d5ce04a75a4`）。
+
+> ⚠️ 该包是**未签名**的开发测试构建（manifest 只有内部 checksum）。部分 fnOS 版本需要在应用中心允许本地/未签名应用；正式签名版请自行构建。
+
 | 文件名结尾 | 适用情况 | 第一次启动 |
 | --- | --- | --- |
-| online-arm.fpk | NAS 能访问 PyPI 和 GitHub Releases | 自动下载约 117 MB 并校验，完成后可断网使用本地语音 |
-| offline-arm.fpk | 需离线部署的私有测试环境 | 从包内读取相同资源，不连接模型下载站 |
+| online-arm.fpk | NAS 能访问 PyPI 和 GitHub Releases，**Releases 已提供** | 自动下载约 117 MB 并校验，完成后可断网使用本地语音 |
+| offline-arm.fpk | 需离线部署的私有测试环境（**不公开发布**，含模型权重） | 从包内读取相同资源，不连接模型下载站 |
 
 两个包的应用 ID 都是 e11panel。只选一个安装。安装前建议预留 1 GB 存储空间，部署程序要求资源所在卷至少有 512 MiB 可用。当前提供的是开发测试构建。
 
