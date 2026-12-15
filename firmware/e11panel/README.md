@@ -63,8 +63,7 @@ e11panel/
 │   ├── privilege         run-as
 │   └── resource          systemd-unit
 ├── tests/                开发期测试脚本（不属于包内容）
-└── packages/
-    └── E11-Panel-1.2.0-arm.fpk    可直接安装的本地未签名包
+└── packages/             原 1.2.0 未签名安装包已移除，仅保留源码
 ```
 
 **运行时数据**（不在包里）：配置存 `/vol1/1000/.e11-panel/prefs.json`；
