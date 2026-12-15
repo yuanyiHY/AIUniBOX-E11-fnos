@@ -1,0 +1,12 @@
+/wake57/*.py text eol=lf
+/wake57/*.sh text eol=lf
+/wake57/pcm-wrapper text eol=lf
+/wake57/*.conf text eol=lf
+/wake57/keywords.txt text eol=lf
+/talk57/*.py text eol=lf
+/talk57/*.sh text eol=lf
+/e11studio/cmd/* text eol=lf
+/e11studio/app/bin/* text eol=lf
+/e11studio/app/server/*.py text eol=lf
+/e11studio/app/server/*.json text eol=lf
+/e11studio/app/server/*.conf text eol=lf

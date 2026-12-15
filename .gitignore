@@ -45,3 +45,9 @@ Thumbs.db
 !firmware/camera57/final-test.log
 !firmware/camera57/stability.log
 !firmware/camera57/vi.log
+
+# E11 Studio build / local runtime data
+/dist/
+/e11studio/app/assets/
+**/cfg/studio.json
+**/cfg/api.json
