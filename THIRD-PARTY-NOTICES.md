@@ -31,6 +31,14 @@
 | Rockchip BSP 内核源码 | GPL-2.0，未分发；摄像头移植补丁见 `firmware/camera-drv/patch_camera.sh` |
 | ACME ACM8625P Datasheet | 仅参考寄存器定义；`firmware/audio-drv/acm8623.c` 为独立编写 |
 
+## 可选外部服务与系统依赖（不随仓库分发）
+
+| 项目 | 说明 |
+| --- | --- |
+| 云端对话接口（任意 OpenAI Chat Completions 兼容 HTTPS 端点） | 使用者自行填写并自备密钥，不随项目分发 |
+| 云端音色（千问 AI / 百炼 Qwen Audio 等 TTS 服务） | 使用者自行配置、自行付费；默认不启用，可由界面退回本地小雅 |
+| 屏幕渲染 | 2.3.0 的机身表情与字幕使用设备系统的 Cairo 与中文字体（`screen.py`），仓库不附带字体 |
+
 ## 状态
 
 - 项目整体许可证尚未由项目所有者最终确定；`LICENSE` 为仓库既有内容。
