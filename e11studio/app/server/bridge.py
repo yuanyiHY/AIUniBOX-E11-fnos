@@ -54,7 +54,6 @@ def get_config():
     for opt in ('enable_thinking','thinking','enable_tools'):
         if opt in cfg:out[opt]=cfg[opt]
     return out
-get_config()
 class BlockRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self,*args): return None
 client=urllib.request.build_opener(urllib.request.ProxyHandler({}),BlockRedirect)

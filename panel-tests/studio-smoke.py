@@ -47,6 +47,36 @@ with tempfile.TemporaryDirectory() as tmp:
     try:call('save',**opt)
     except ValueError:pass
     else:raise AssertionError('key reuse')
+    import cloud,base64,io,wave
+    before=(m.CFG/'studio.json').read_bytes()
+    with patch.object(cloud,'post',return_value=b'{"choices":[{"message":{"content":"OK"}}]}') as post:
+        assert call('test',base_url='https://example.org/v1',model='draft',enable_tools=True)['model']=='draft'
+        assert post.call_args.args[0]['api_key']=='mock-only'
+        assert len(post.call_args.args[2]['messages'])==1
+        assert 'tools' in post.call_args.args[2]
+        try:call('test',**opt)
+        except ValueError:pass
+        else:raise AssertionError('cross-host credential reuse')
+    assert (m.CFG/'studio.json').read_bytes()==before
+    t=dict(provider='dash',voice='xunanchuan_v3.1',model='qwen-audio-3.1-tts-flash',key='mock-tts-only',base_url='https://speech.example.org/api/v1',enabled=True)
+    raw=b'\x01\x02'*12000
+    packet=json.dumps(dict(output=dict(audio=dict(data=base64.b64encode(raw).decode()),finish_reason='stop'))).encode()
+    assert cloud.chunks(io.BytesIO(b'data: '+packet+b'\n'))==raw
+    with patch.object(cloud,'post',return_value=raw):
+        audio=base64.b64decode(call('preview',**t)['wav'])
+        assert wave.open(io.BytesIO(audio)).getframerate()==24000
+    with patch.object(cloud,'post',return_value=audio):
+        assert cloud.synth(dict(t,provider='compatible'),'demo')==(24000,raw)
+    opt.update(base_url='https://example.org/v1',speech=t)
+    try:call('save',**opt)
+    except ValueError:pass
+    else:raise AssertionError('missing consent')
+    t.update(consent=True)
+    st=call('save',**opt)
+    assert st['tts_enabled'] and st['speech']['has_key'] and 'mock-' not in json.dumps(st)
+    assert m.settings()['api_key']=='mock-only' and m.settings()['tts_api_key']==t['key']
+    assert not call('save',**dict(opt,speech=dict(enabled=False)))['tts_enabled']
+    print('chat probe, key separation, consent, SSE and WAV OK')
     print('settings, keywords, permissions boundary OK')
     if '--kws' in sys.argv:
         source=(Path(m.__file__).parent/'wakeup.py').read_text(encoding='utf8')

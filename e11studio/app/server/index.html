@@ -89,6 +89,29 @@ progress::-webkit-progress-value{background:#a3ebff}
 #setupBox small{color:var(--accent);font-variant-numeric:tabular-nums}
 #setupBox[data-phase=error]{background:#fffaf4;border-color:#f2decb}
 @media(max-width:600px){#setupBox{flex-wrap:wrap;padding:16px;gap:9px}#setupBox .glyph{display:none}#setupBox .grow{flex:1 1 100%}#setupBox button{font-size:12px}}
+#displayBox{margin:22px 0;display:grid;grid-template-columns:192px 1fr;align-items:center;gap:26px}
+#facePreview{aspect-ratio:16/9;border:5px solid #292e45;border-radius:16px;background:#060e19;color:#78dfd3;display:grid;place-content:center;justify-items:center;box-shadow:0 6px 12px #1524391a;font-size:12px;gap:9px}
+#facePreview .eyes{display:flex;gap:22px;align-items:center;justify-content:center;position:relative;width:84px;height:50px;border:3px solid #96d8ff;border-bottom-color:#9990fc;border-radius:24px;background:linear-gradient(#193559,#0c183a);box-shadow:0 0 24px #50abf841;transform:rotate(2deg)}
+#facePreview .eyes:before{content:'';position:absolute;top:-11px;left:3px;width:71px;height:11px;background:linear-gradient(#a8fffb,#689df1);clip-path:polygon(0 100%,0 0,23% 100%,77% 100%,100% 0,100% 100%)}
+#facePreview .eyes:after{content:'';position:absolute;width:12px;height:7px;top:28px;border-radius:0 0 9px 9px;border-bottom:3px solid}
+#facePreview i{height:18px;width:12px;background:radial-gradient(circle at 40% 28%,white 12%,transparent 16%),linear-gradient(#103663,#61c4f9);border:2px solid currentColor;border-radius:20px;animation:blink 5s infinite}
+#facePreview[data-mode=face] .eyes{transform:scale(1.35) rotate(2deg)}
+#facePreview small{color:#cde7ff}
+@keyframes blink{0%,4%,100%{transform:scaleY(1)}2%{transform:scaleY(.13)}}
+#facePreview[data-mode=console] .eyes,#facePreview[data-mode=captions] .eyes,#facePreview[data-mode=face] small{display:none}
+#facePreview[data-mode=console] small{white-space:pre;color:#d3d7e3;font:12px monospace}
+#displayBox .segment{margin:14px 0 8px}#displayBox .fine{margin:0}#displayBox button{font-size:13px}
+#speechCard{grid-column:1/-1}#ttsInputs{display:grid;gap:0 20px;grid-template-columns:1fr 1fr}
+#speechCard .segment{max-width:400px}
+#speechHead{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap}
+#speechHead small{letter-spacing:.06em}
+#tester,#ttsTry{margin-top:15px;display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.result{font-size:13px;color:var(--dim);overflow-wrap:anywhere}
+.result[data-ok=yes]{color:#087e63}.result[data-ok=no]{color:#b33434}
+#sampleAudio{height:36px;max-width:100%}
+#testChat,#testSpeech{white-space:nowrap}
+@media(max-width:800px){#displayBox{grid-template-columns:1fr;gap:15px}#facePreview{width:160px;justify-self:center}#ttsInputs{grid-template-columns:1fr}#displayBox .segment{display:grid;grid-template-columns:1fr 1fr}}
+@media(prefers-reduced-motion:reduce){#facePreview i{animation:none}}
 </style>
 <form id="login" class="login stack"><img src="./icon.png"><h1>E11 Studio</h1><p class="muted">打开飞牛文件管理，在管理员的个人文件夹中查看 <b>E11-面板访问码.txt</b>，输入文件内的访问码。</p><input id="pin" type="password" autocomplete="off" placeholder="面板访问码" required><button class="primary">连接设备</button><small id="hint">仅在可信局域网内使用</small></form>
 <div id="app" hidden>
@@ -134,18 +157,47 @@ progress::-webkit-progress-value{background:#a3ebff}
      <label>API 地址<input type="url" id="base" placeholder="https://example.com/v1" spellcheck="false"></label>
      <label>模型 ID<input id="model" placeholder="填写服务商提供的模型名" spellcheck="false"></label>
      <label>API Key<input type="password" autocomplete="new-password" id="secret" placeholder="输入新密钥"></label>
+     <div id="tester"><button class="soft" type="button" id="testChat">测试连接</button><span role="status" class="result" id="chatResult"></span></div>
+     <p class="fine">使用当前填写的参数发送一条固定短句。不会保存设置或执行指令，可能计费。</p>
      <label class="check"><input type="checkbox" id="skills">允许模型调用音乐与状态查询工具</label>
      <p class="fine">兼容 OpenAI Chat Completions。仅发送识别文字、短期上下文及模型参数。密钥请通过 HTTPS 桌面设置。</p>
     </div>
     <div id="localInfo">
      <div class="sample"><span data-icon="music"></span><div>“播放音乐”<small>点歌、切歌和调整音量</small></div></div>
      <div class="sample"><span data-icon="buttons"></span><div>“硬盘还剩多少空间”<small>查询容量、温度和系统负载</small></div></div>
-     <p class="fine">唤醒、识别和播报都在 E11 上完成。仅本地模式不会请求对话 API。</p>
+     <p class="fine">唤醒和识别在 E11 上完成。仅本地模式不请求对话 API。语音播报可单独选择。</p>
+    </div>
+   </article>
+   <article id="speechCard" class="card">
+    <div id="speechHead"><h2><span class="glyph" data-icon="music"></span>播报音色</h2><small>AI 合成语音</small></div>
+    <div class="segment"><button id="ttsLocal" type="button">本地 · 小雅</button><button id="ttsCloud" type="button">云端音色</button></div>
+    <p id="voiceNote" class="fine">无需联网。即使开启了云端对话，回答也由机身合成。</p>
+    <div hidden id="ttsRemote">
+     <div id="ttsInputs">
+      <label>语音服务<select id="ttsProvider"><option value="dash">千问 AI / 百炼 · Qwen Audio</option><option value="compatible">兼容 /audio/speech · WAV</option></select></label>
+      <label>音色<select id="voicePick"></select></label>
+      <label>API 根地址<input id="ttsBase" spellcheck="false" autocomplete="off"></label>
+      <label>合成模型 ID<input id="ttsModel" spellcheck="false"></label>
+      <label>语音 API Key<input type="password" id="ttsKey" autocomplete="new-password" placeholder="请单独填写语音密钥"></label>
+      <label>音色 ID<input id="voiceId" spellcheck="false"></label>
+     </div>
+     <p class="fine" id="speechHelp"></p>
+     <div id="ttsTry"><button id="testSpeech" type="button" class="soft">试听音色</button><span class="result" id="ttsResult" role="status"></span><audio id="sampleAudio" controls hidden></audio></div>
+     <p class="fine">试听仅合成“你好，我是小飞。今天想听点什么？我陪你慢慢选。” 在当前浏览器播放，可能计费。</p>
+     <label class="check"><input type="checkbox" id="ttsConsent">同意将回答文字（含本地状态、歌名等）发给语音服务商。麦克风原音不上传，失败时自动改用本地声音。</label>
     </div>
    </article>
   </fieldset>
   <div class="between savebar"><span id="saveTip">设置仅保存在当前设备</span><div class="flex"><button id="reset" type="button" class="plain">撤销更改</button><button id="save" class="primary">保存设置</button></div></div>
  </form>
+ <article id="displayBox" class="card">
+  <div id="facePreview" data-mode="console" aria-hidden="true"><div class="eyes"><i></i><i></i></div><small id="monitorText">fnOS  ›_</small></div>
+  <div><h2>机身屏幕</h2>
+   <div class="segment" id="modes"><button data-mode="console">系统控制台</button><button data-mode="face">仅表情</button><button data-mode="both">表情与字幕</button><button data-mode="captions">仅字幕</button></div>
+   <div class="result" id="displayResult" role="status"></div>
+   <p class="fine">点击立即切换。字幕会显示识别到的问题和回答，请留意身边的人。退出网页后保留，应用或机器重启后恢复控制台。</p>
+  </div>
+ </article>
 </section>
 <section class="grid" id="music">
 <div class="card">
@@ -400,7 +452,69 @@ function drawArt(){
 }
 new ResizeObserver(drawArt).observe($('art'))
 let snapshot=null,dirty=false,cloudMode=false,saving=false,reading=false
+let speechMode=false,probeVersion=0,screenBusy=false
+const voices={dash:[['longanhuan_v3.1','安欢 · 女声'],['xunanchuan_v3.1','徐南川 · 男声'],['longanfengyue_v3.1','安风月 · 女声'],['longanlingxin_v3.1','安灵心 · 女声']],compatible:[['marin','Marin'],['cedar','Cedar'],['alloy','Alloy'],['nova','Nova']]}
+function result(id,text,ok=''){txt(id,text);$(id).dataset.ok=ok}
+function invalidateTests(){
+ probeVersion++
+ result('chatResult','');result('ttsResult','')
+ $('sampleAudio').pause();$('sampleAudio').hidden=true;$('sampleAudio').removeAttribute('src')
+}
+function speechSelect(enabled){
+ speechMode=enabled
+ $('ttsRemote').hidden=!enabled;$('voiceNote').hidden=enabled
+ $('ttsCloud').classList.toggle('active',enabled);$('ttsLocal').classList.toggle('active',!enabled)
+}
+function voiceMenu(v){
+ const provider=$('ttsProvider').value,items=voices[provider]
+ $('voicePick').replaceChildren(...items.map(([x,n])=>new Option(n,x)),new Option('自定义音色 ID',''))
+ $('voiceId').value=v??items[0][0]
+ $('voicePick').value=items.some(([x])=>x===$('voiceId').value)?$('voiceId').value:''
+ $('ttsBase').placeholder=provider==='dash'?'https://maas.qianwenaiapi.com/api/v1':'https://example.com/v1'
+ txt('speechHelp',provider==='dash'?'千问 AI 平台用 https://maas.qianwenaiapi.com/api/v1，百炼使用工作空间地址。预设音色适用于 3.1 Flash。':'填写服务商的模型及音色，接口需返回单声道 16 位 WAV。地址省略 /audio/speech。')
+}
+function speechDraft(){return {enabled:speechMode,consent:$('ttsConsent').checked,provider:$('ttsProvider').value,model:$('ttsModel').value.trim(),voice:$('voiceId').value.trim(),base_url:$('ttsBase').value.trim(),key:$('ttsKey').value}}
+function chatDraft(){return {base_url:$('base').value.trim(),model:$('model').value.trim(),key:$('secret').value,enable_tools:$('skills').checked}}
+async function probe(audio){
+ const id=audio?'ttsResult':'chatResult',btn=$(audio?'testSpeech':'testChat'),draft=audio?speechDraft():chatDraft()
+ if(draft.key&&!window.isSecureContext&&!confirm('连接未使用 HTTPS，密钥可能被截获。确定继续测试吗？'))return
+ invalidateTests()
+ const seq=probeVersion
+ btn.disabled=true;result(id,audio?'正在合成试听…':'正在请求模型…')
+ try{
+  let r=await api(audio?'studio.preview':'studio.test',draft)
+  if(seq!==probeVersion)return
+  if(audio){const a=$('sampleAudio');a.src='data:audio/wav;base64,'+r.wav;a.hidden=false;a.play().catch(()=>{})}
+  result(id,(audio?'已合成':'已接通 · '+r.model)+' · '+(r.ms/1000).toFixed(2)+' 秒','yes')
+ }catch(e){if(seq===probeVersion)result(id,e.message||'测试失败','no')}
+ finally{btn.disabled=false}
+}
+$('testChat').onclick=()=>probe(false)
+$('testSpeech').onclick=()=>probe(true)
+$('ttsCloud').onclick=()=>{speechSelect(true);changed()}
+$('ttsLocal').onclick=()=>{speechSelect(false);changed()}
+$('ttsBase').addEventListener('input',()=>{$('ttsConsent').checked=false})
+$('ttsProvider').onchange=()=>{
+ $('ttsModel').value=$('ttsProvider').value==='dash'?'qwen-audio-3.1-tts-flash':''
+ $('ttsBase').value='';$('ttsKey').value='';$('ttsConsent').checked=false;voiceMenu();changed()
+}
+$('voicePick').onchange=()=>{$('voiceId').value=$('voicePick').value;if(!$('voicePick').value)$('voiceId').focus();changed()}
+$('voiceId').oninput=()=>{$('voicePick').value=''}
+async function screenMode(mode=null){
+ if(screenBusy||!desktop)return
+ screenBusy=true
+ try{
+  let r=await api('studio.screen',mode)
+  if(!r.mode)return
+  for(let b of $('modes').children){b.classList.toggle('active',b.dataset.mode===r.mode);b.setAttribute('aria-pressed',String(b.dataset.mode===r.mode))}
+  $('facePreview').dataset.mode=r.mode;txt('monitorText',r.mode==='console'?'fnOS  ›_':'你好，我是小飞')
+  result('displayResult',mode?'机身显示已切换':'','yes')
+ }catch(e){result('displayResult',e.message,'no')}
+ finally{screenBusy=false}
+}
+$('modes').onclick=e=>{if(e.target.dataset.mode)screenMode(e.target.dataset.mode)}
 function changed(){
+ invalidateTests()
  dirty=true
  $('reset').disabled=false
  $('save').disabled=false
@@ -455,6 +569,12 @@ function showStudio(v,fill=false){
   $('secret').placeholder=v.has_key?'已保存 · 留空保留原密钥':'输入 API Key'
   $('skills').checked=v.enable_tools
   choose(v.cloud)
+  const t=v.speech||{}
+  $('ttsProvider').value=t.provider||'dash'
+  $('ttsBase').value=t.base_url||'';$('ttsModel').value=t.model||'qwen-audio-3.1-tts-flash'
+  $('ttsKey').value='';$('ttsKey').placeholder=t.has_key?'已保存 · 留空保留语音密钥':'请单独填写语音密钥'
+  $('ttsConsent').checked=!!v.tts_enabled;voiceMenu(t.voice);speechSelect(!!v.tts_enabled)
+  invalidateTests()
  }
  $('fields').disabled=v.enabled
  $('save').disabled=v.enabled||!dirty
@@ -487,7 +607,9 @@ $('prefs').onsubmit=async e=>{
  e.preventDefault()
  if(saving||!snapshot||snapshot.enabled)return
  const c={word:$('word').value.trim(),turns:+$('turns').value,sensitivity:$('sensitivity').value,enable_tools:$('skills').checked,cloud:cloudMode,base_url:cloudMode?$('base').value.trim():snapshot.base_url,model:cloudMode?$('model').value.trim():snapshot.model,key:cloudMode?$('secret').value:''}
- if(c.key&&!window.isSecureContext&&!confirm('当前桌面连接未使用 HTTPS，密钥可能被截获。建议切换到 HTTPS。确定继续吗？'))return
+ if(speechMode&&!$('ttsConsent').checked)return notify('请先确认云端语音的文字发送范围')
+ c.speech=speechMode?speechDraft():{enabled:false}
+ if((c.key||c.speech.key)&&!window.isSecureContext&&!confirm('当前桌面连接未使用 HTTPS，密钥可能被截获。建议切换到 HTTPS。确定继续吗？'))return
  saving=true;$('fields').disabled=true;$('save').disabled=true
  try{showStudio(await api('studio.save',c),true);notify('设置已保存，下次开启时生效')}
  catch(e){$('fields').disabled=false;$('save').disabled=false;notify(e.message)}
@@ -495,7 +617,7 @@ $('prefs').onsubmit=async e=>{
 }
 $('toggleVoice').onclick=async()=>{
  if(!snapshot||saving)return
- if(!snapshot.enabled&&!confirm('开启后麦克风将持续进行本地唤醒检测，关闭网页后仍在运行。'+(snapshot.cloud?'唤醒后识别的文字和短期上下文可发送到所选 API，可能计费。':'')))return
+ if(!snapshot.enabled&&!confirm('开启后麦克风将持续进行本地唤醒检测，关闭网页后仍在运行。'+(snapshot.tts_enabled?'回答文字（含本机状态）会发送到语音 API。':'')+(snapshot.cloud?'唤醒后识别的文字和短期上下文可发送到所选 API，可能计费。':'')))return
  if(snapshot.busy&&!confirm('当前对话将中断，确定关闭吗？'))return
  saving=true;$('toggleVoice').disabled=true
  try{await api(snapshot.enabled?'studio.stop':'studio.start')}
@@ -503,7 +625,7 @@ $('toggleVoice').onclick=async()=>{
  finally{saving=false;await refreshStudio()}
 }
 if(desktop){
- $('tabassistant').click()
+ $('tabassistant').click();screenMode()
  setInterval(refreshStudio,3000)
 }else{
  $('tabassistant').hidden=true

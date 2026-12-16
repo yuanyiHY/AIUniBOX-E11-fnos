@@ -185,24 +185,46 @@ def listen(meta=None,reader=None,wait_frames=130):
         meta['t_last_voiced']=t_last_voiced
         meta['t_listen_end']=t_end
     return res
+def envelope(data,rate):
+    # Twelve peak levels per second from synthesized audio only. Never send PCM to the display.
+    pcm=memoryview(data).cast('h')
+    step=max(1,rate//12)
+    peaks=[max(map(abs,pcm[i:i+step:8]),default=0) for i in range(0,len(pcm),step)]
+    top=max(3000,max(peaks,default=0)*.72)
+    return ''.join(str(min(9,round(9*(v/top)**.72))) for v in peaks[:380])
+
+def face(stage,text='',levels=''):
+    import display
+    display.event(stage,text,levels)
+
 def say(text,mode='live',stats=None):
     t_say_start=time.monotonic()
     seg_count=0; tts_first_s=None; tts_total_s=0.0; first_submit_t=None; audio_dur_s=0.0
-    for part in re.findall(r'.{1,35}(?:[。！？]|$)|.{1,30}[，、]|.{1,30}',text):
+    remote_audio=None
+    if mode=='live' and os.getenv('E11_SPEECH')=='1':
+        try:
+            import cloud
+            remote_audio=cloud.remote(text)
+        except Exception:print('speech fallback: local')
+    parts=[text] if remote_audio else re.findall(r'.{1,35}(?:[。！？]|$)|.{1,30}[，、]|.{1,30}',text)
+    for part in parts:
         if not part.strip():continue
         t_g=time.monotonic()
-        r=v.generate(part,sid=0,speed=1.12)
-        samples=r.samples
-        if not len(samples):raise ValueError('empty audio')
-        buf=array.array('h',(round(max(-1,min(1,x))*22000) for x in samples))
-        data=buf.tobytes()
+        if remote_audio:
+            rate,data=remote_audio
+        else:
+            r=v.generate(part,sid=0,speed=1.12)
+            if not len(r.samples):raise ValueError('empty audio')
+            data=array.array('h',(round(max(-1,min(1,x))*22000) for x in r.samples)).tobytes()
+            rate=r.sample_rate
+        if mode=='live':face('speak',part,envelope(data,rate))
         dt_g=time.monotonic()-t_g
         seg_count+=1
         tts_total_s+=dt_g
-        audio_dur_s+=len(buf)/r.sample_rate
+        audio_dur_s+=len(data)/2/rate
         if tts_first_s is None:tts_first_s=time.monotonic()-t_say_start
         if mode in ('live','offline_play','bench_api','synth_session'):
-            p=sp.Popen(['aplay','-q','-D','plug:e11mix','-t','raw','-r',str(r.sample_rate),'-c','1','-f','S16_LE'],stdin=sp.PIPE)
+            p=sp.Popen(['aplay','-q','-D','plug:e11mix','-t','raw','-r',str(rate),'-c','1','-f','S16_LE'],stdin=sp.PIPE)
             try:
                 try:
                     p.stdin.write(data[:8192])
@@ -219,7 +241,7 @@ def say(text,mode='live',stats=None):
                 raise
             if rc!=0:raise sp.CalledProcessError(rc,p.args)
         else:
-            print('synthesized seconds',round(len(buf)/r.sample_rate,2))
+            print('synthesized seconds',round(len(data)/2/rate,2))
     t_say_end=time.monotonic()
     if stats is not None:
         stats['segments']=seg_count
@@ -230,6 +252,7 @@ def say(text,mode='live',stats=None):
         stats['say_total_s']=round(t_say_end-t_say_start,3)
 def one(audio,mode='live',meta=None,fixed_reply=None,reset=True,turn=1):
     if not audio:return None
+    if mode=='live':face('think')
     t0=time.monotonic()
     text=transcribe(a,audio).strip()
     text=re.sub(r'[^\u3400-\u9fffA-Za-z0-9，。？！：、,.?! %+-]','',text)[:100].strip()
@@ -239,6 +262,7 @@ def one(audio,mode='live',meta=None,fixed_reply=None,reset=True,turn=1):
     c=clean_text(text)
     if len(c)<2 or c in NOISE_SET:return 'noise'
     if is_exit_phrase(text):return 'exit'
+    if mode=='live':face('think',text)
     print('recognized',round(t_asr_done-t0,2))
     t_llm_start=time.monotonic()
     hist_turns=0
@@ -323,6 +347,7 @@ def run_session(mode='live',readers=None,follow_wait_frames=312):
                 rdr=nxt() if callable(nxt) else nxt
             else:
                 rdr=silence_vad_reader(follow_wait_frames+5)
+            if mode=='live':face('listen')
             meta={}
             audio=listen(meta,rdr,wait_frames=(130 if turn==1 else follow_wait_frames))
             if not audio:
@@ -346,6 +371,7 @@ def run_session(mode='live',readers=None,follow_wait_frames=312):
                 break
             completed_turns=turn
     finally:
+        if mode=='live':face('idle')
         nas_end=nasctl_call({'op':'session_end'})
         cleared=clear_context()
         print('session end',json.dumps({'mode':mode,'reason':reason,'turns':completed_turns,'context_cleared':cleared,'resumed':bool(nas_end.get('resumed'))},separators=(',',':')))

@@ -100,6 +100,8 @@ def live():
                         s=k.create_stream()
                         continue
                     time.sleep(0.18)
+                import display
+                display.event('listen','我在，请说')
                 print("wake: xiaofei xiaofei")
                 until=time.monotonic()+2.6
                 s=k.create_stream()

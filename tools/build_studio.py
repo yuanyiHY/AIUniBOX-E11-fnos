@@ -7,10 +7,12 @@ files="""manifest ICON.PNG ICON_256.PNG config/resource config/privilege
 app/ui/config app/ui/images/icon_256.png app/ui/images/icon_64.png app/bin/aplay app/bin/arecord""".split()
 files.extend('cmd/'+n for n in 'main install_init install_callback uninstall_init uninstall_callback upgrade_init upgrade_callback config_init config_callback'.split())
 files.extend('app/server/'+n for n in '''audio.conf resources.json deploy.py make_prompt.py index.html trim.js
-panel.py studio.py wakeup.py worker.py bridge.py nasctl.py talk.py voice.py PYPINYIN-LICENSE.txt pinyin.json'''.split())
+panel.py studio.py cloud.py display.py screen.py wakeup.py worker.py bridge.py nasctl.py talk.py voice.py PYPINYIN-LICENSE.txt pinyin.json'''.split())
 VERSION=re.search(r'(?m)^version\s*=\s*([\d.]+)',(APP/'manifest').read_text('utf8'))[1]
 
 def source():
+    screen_hash=hashlib.sha256((APP/'app/server/screen.py').read_bytes()).hexdigest()
+    if screen_hash not in (APP/'cmd/main').read_text():raise ValueError('Update screen.py SHA-256 in cmd/main')
     for name in files:
         p=APP/name
         if p.resolve()!=p.absolute():raise ValueError(name)

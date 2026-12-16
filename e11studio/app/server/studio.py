@@ -10,7 +10,7 @@ CFG=TALK/'cfg'
 RUN=Path('/run/e11panel')
 BASE=Path('/run')
 LOCK=threading.Lock()
-DEFAULT=dict(word='小飞小飞',sensitivity='normal',turns=10,cloud=False,enable_tools=True)
+DEFAULT=dict(word='小飞小飞',sensitivity='normal',turns=10,cloud=False,enable_tools=True,tts_enabled=False)
 ROLES=('nasctl','localvoice','qwen','wake')
 
 def write(path,text):
@@ -52,6 +52,8 @@ def public_endpoint(base):
         if not ip.is_global or ip.is_multicast:
             raise ValueError('接口不能指向内网或本机')
 
+    return addresses
+
 def keyword(word):
     if not re.fullmatch('[一-鿿]{3,8}',word):raise ValueError('请输入 3 至 8 个汉字')
     mapping=json.loads(Path(__file__).with_name('pinyin.json').read_text('utf8'))
@@ -89,7 +91,7 @@ def missing():
 
 def state(c):
     enabled=(RUN/'voice.json').exists()
-    roles=[r for r in ROLES if r!='qwen' or c['cloud']]
+    roles=[r for r in ROLES if r!='qwen' or c['cloud'] or c['tts_enabled']]
     setup=setup_state()
     problem=missing()
     legacy=any((BASE/p).exists() for p in ('e11-localvoice/notify','e11-nasctl/sock','e11-qwen/api','systemd/system/e11panel-runtime.service.d/81-e11-wake.conf'))
@@ -97,12 +99,20 @@ def state(c):
     reason=('请先停止旧版语音服务并撤销共享设置' if legacy else setup['text'] if setup['stage']!='ready' else '请检查 E11 系统镜像，缺少 · '+', '.join(problem) if problem else '服务未就绪 · '+', '.join(faults) if faults else '')
     ready=enabled and not reason and (unit('wake')/'ready').exists()
     return dict(setup=setup,**{k:c[k] for k in DEFAULT},model=c.get('model',''),base_url=c.get('base_url',''),
-                has_key=bool(c.get('api_key')),enabled=enabled,ready=bool(ready),reason=reason,
+                speech=dict(provider=c.get('tts_provider','dash'),base_url=c.get('tts_base_url',''),
+                    voice=c.get('tts_voice','longanhuan_v3.1'),model=c.get('tts_model','qwen-audio-3.1-tts-flash'),
+                    has_key=bool(c.get('tts_api_key'))),has_key=bool(c.get('api_key')),enabled=enabled,ready=bool(ready),reason=reason,
                 busy=(unit('localvoice')/'busy').exists())
 
 def handle(obj):
+    op=obj['op']
+    if op in ('studio.test','studio.preview'):
+        import cloud
+        return cloud.probe(op,obj['value'],settings())
+    if op=='studio.screen':
+        import display
+        return display.select(obj.get('value'))
     with LOCK:
-        op=obj['op']
         if op=='studio.stop':
             (RUN/'voice.json').unlink(missing_ok=True)
             return {'enabled':False}
@@ -139,6 +149,19 @@ def handle(obj):
                 if not re.fullmatch(r'[!-~]{8,1024}',key):raise ValueError('请检查 API Key')
             c.update(word=word,sensitivity=a['sensitivity'],turns=a['turns'],base_url=base,model=model,
                      api_key=key,cloud=a['cloud'] is True,enable_tools=a['enable_tools'] is True)
+            if 'speech' in a:
+                import cloud
+                t=a['speech']
+                c['tts_enabled']=t.get('enabled') is True
+                if c['tts_enabled'] and t.get('consent') is not True:
+                    raise ValueError('请先确认云端播报的文字发送范围')
+                if t.get('forget'):
+                    c={k:v for k,v in c.items() if not k.startswith('tts_')}
+                    c['tts_enabled']=False
+                elif c['tts_enabled'] or t.get('key') or t.get('configured'):
+                    info=cloud.speech_settings(t,c)
+                    if c['tts_enabled'] or info['base_url']!=c.get('tts_base_url'):public_endpoint(info['base_url'])
+                    c.update({'tts_'+k:v for k,v in info.items()})
             if CFG.is_symlink() or TALK.is_symlink():raise ValueError('配置路径异常')
             CFG.mkdir(mode=0o700,parents=True,exist_ok=True)
             write(CFG/'studio.json',json.dumps(c,ensure_ascii=False))
@@ -149,6 +172,7 @@ def handle(obj):
         if c['cloud']:
             if not st['has_key']:raise ValueError('请先配置模型和密钥')
             public_endpoint(c['base_url'])
+        if c['tts_enabled']:public_endpoint(c['tts_base_url'])
         if any((unit(r)/'running').exists() for r in ROLES):raise ValueError('服务正在退出，请稍后重试')
         write(RUN/'keywords.txt',keyword(c['word']))
         write(RUN/'voice.json',json.dumps({k:c[k] for k in DEFAULT}))

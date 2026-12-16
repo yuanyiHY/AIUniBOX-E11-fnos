@@ -29,8 +29,14 @@ case "$1" in
   ln -sfn /run/e11panel/app.sock "$TRIM_APPDEST/app.sock"
   systemd-run --setenv="PATH=$TRIM_APPDEST/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" --property=RuntimeDirectory=e11panel --property=RuntimeDirectoryMode=0711 --collect --unit="$unit" --property=User=admin --property=SupplementaryGroups="audio video input" --property=UMask=0077 --property=NoNewPrivileges=yes --property=PrivateTmp=yes --property=KillMode=mixed --property=TimeoutStopSec=20 --property=Restart=on-failure --property=RestartSec=4 --property=WorkingDirectory="$TRIM_APPDEST" /usr/bin/python3 -B "$TRIM_APPDEST/server/panel.py"
   workers
+  systemd-run --collect --unit=e11studio-screen -p RuntimeDirectory=e11studio-screen -p RuntimeDirectoryMode=0711 \
+    -p UMask=0077 -p BindsTo="$unit" -p After="$unit" -p ProtectSystem=strict -p ProtectHome=yes \
+    -p NoNewPrivileges=yes -p PrivateNetwork=yes -p PrivateTmp=yes -p RestrictAddressFamilies=AF_UNIX \
+    -p LimitCORE=0 -p MemoryMax=80M -p TimeoutStopSec=8 -p 'InaccessiblePaths=-/vol1/1000' \
+    /usr/bin/python3 -IuB -c 'import sys,hashlib; data=open(sys.argv[1],"rb").read(65536); hashlib.sha256(data).hexdigest()=="031c1ad92b03a1bf33a125dd3d4a1c2a46e5bd97cfca7b50ffda4f1a7b9b1f9e" or sys.exit(1); exec(compile(data,"screen.py","exec"))' "$TRIM_APPDEST/server/screen.py" || echo 'Unavailable: screen' >&2
   ;;
  stop)
+  systemctl stop e11studio-screen.service || true
   systemctl stop e11studio-{wake,localvoice,qwen,nasctl}.service || true
   systemctl stop "$unit" || true
   if test -L "$TRIM_APPDEST/app.sock"; then unlink "$TRIM_APPDEST/app.sock"; fi
