@@ -4,14 +4,14 @@
 
 ## 我该选哪个包？
 
-**从这里下载：** [Releases v2.3.0](https://github.com/yuanyiHY/AIUniBOX-E11-fnos/releases/tag/v2.3.0) → `E11-Studio-2.3.0-online-arm.fpk`（204,271 B，SHA-256 `d753be88beb50fac206060e6577d87b9716a4e0b88d772b7fc0628ee55d305cc`）。
+**从这里下载：** [Releases v2.3.0](https://github.com/yuanyiHY/AIUniBOX-E11-fnos/releases/tag/v2.3.0) → `E11-Studio-2.3.0-online-arm.fpk`（204,271 B，SHA-256 `d753be88beb50fac206060e6577d87b9716a4e0b88d772b7fc0628ee55d305cc`）；无网环境用 `E11-Studio-2.3.0-offline-arm.fpk`（116,639,066 B，SHA-256 `01239890000d1d435c3a59bddcdddd93f776380757f3530c3d4620d8e0d0cd8a`，内嵌 5 份资源）。
 
 > ⚠️ 该包是**未签名**的开发测试构建（manifest 只有内部 checksum）。部分 fnOS 版本需要在应用中心允许本地/未签名应用；正式签名版请自行构建。
 
 | 文件名结尾 | 适用情况 | 第一次启动 |
 | --- | --- | --- |
 | online-arm.fpk | NAS 能访问 PyPI 和 GitHub Releases，**Releases 已提供** | 自动下载约 117 MB 并校验，完成后可断网使用本地语音 |
-| offline-arm.fpk | 需离线部署的私有测试环境（**不公开发布**，含模型权重） | 从包内读取相同资源，不连接模型下载站 |
+| offline-arm.fpk | 需离线部署 / 无网环境（**Releases 已提供**，约 111 MB，含模型权重） | 从包内读取相同资源，不连接模型下载站 |
 
 两个包的应用 ID 都是 e11panel。只选一个安装。安装前建议预留 1 GB 存储空间，部署程序要求资源所在卷至少有 512 MiB 可用。当前提供的是开发测试构建。
 

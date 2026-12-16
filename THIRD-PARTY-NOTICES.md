@@ -10,7 +10,7 @@
 | `sherpa-onnx-core` | 2.0.4 | PyPI（含 ONNX Runtime 等原生库） | Apache-2.0；内嵌 ONNX Runtime 为 MIT |
 | 唤醒模型 `sherpa-onnx-kws-zipformer-wenetspeech-3.3M-2024-01-01` | — | k2-fsa/sherpa-onnx Releases（kws-models） | 以归档内 LICENSE / 模型说明为准 |
 | 识别模型 `sherpa-onnx-zipformer-ctc-small-zh-int8-2025-07-16` | — | k2-fsa/sherpa-onnx Releases（asr-models） | 以归档内 LICENSE / 模型说明为准 |
-| 合成模型 `vits-piper-zh_CN-xiao_ya-medium-int8` | — | k2-fsa/sherpa-onnx Releases（tts-models） | **MODEL_CARD 标注训练数据非商用**；仓库与安装包均不分发 |
+| 合成模型 `vits-piper-zh_CN-xiao_ya-medium-int8` | — | k2-fsa/sherpa-onnx Releases（tts-models） | **MODEL_CARD 标注训练数据非商用**；仓库源码树不分发，`offline-arm.fpk`（Releases）内嵌该权重并随原归档附带 MODEL_CARD |
 
 运行时会从 `e11studio/app/server/resources.json` 列出的上游地址下载并校验 SHA-256；仓库不包含上述运行库与模型权重。
 
